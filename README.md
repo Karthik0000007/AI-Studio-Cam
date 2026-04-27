@@ -106,7 +106,7 @@ python main.py --model cnn
 |--------|-------------|---------|
 | **Resolution** | Camera resolution | 1280x720 |
 | **FPS** | Frame rate | Camera default |
-| **Index** | Camera device | 0 (first camera) |
+| **Index/Source** | Camera device index or path | `0` or `/dev/video42` |
 | **Auto-focus** | Focus adjustment | Camera default |
 
 ### Memory System Controls
@@ -243,7 +243,7 @@ pip install -e .[gpu]
 ## 🔍 Troubleshooting
 
 ### Common Issues
-1. **Camera not found**: Check camera index in config
+1. **Camera not found**: Check camera source (`AI_STUDIO_CAM_CAMERA_INDEX`), prefer `/dev/video42` on Linux virtual cam setups
 2. **CUDA errors**: Install appropriate PyTorch version
 3. **Audio issues**: Install PyAudio dependencies
 4. **MongoDB errors**: Disable in config or fix connection
