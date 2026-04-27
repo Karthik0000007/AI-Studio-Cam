@@ -8,6 +8,7 @@ import os
 import pyttsx3
 import logging
 import sys
+import shutil
 import sounddevice as sd
 import whisper
 import warnings
@@ -28,16 +29,27 @@ class VoiceProcessor:
         self.speech_rate = speech_rate
         self.engine = None
         self.whisper_model = None
+        self._tts_warning_logged = False
         self._initialize_tts()
     
     def _initialize_tts(self):
         """Initialize text-to-speech engine"""
         try:
+            # pyttsx3 on Linux eSpeak shells out to `aplay`; disable TTS if missing.
+            if sys.platform.startswith("linux") and shutil.which("aplay") is None:
+                logger.warning("TTS disabled: 'aplay' not found. Install alsa-utils to enable speech output.")
+                self.engine = None
+                return
+
             self.engine = pyttsx3.init()
             self.engine.setProperty("rate", self.speech_rate)
             logger.info("TTS engine initialized successfully")
         except Exception as e:
-            logger.error(f"Failed to initialize TTS engine: {e}")
+            err = str(e)
+            if "espeak" in err.lower():
+                logger.warning("TTS disabled: eSpeak/eSpeak-NG is not installed in this environment.")
+            else:
+                logger.warning(f"TTS disabled: {e}")
             self.engine = None
     
     def _get_whisper_model(self):
@@ -54,7 +66,9 @@ class VoiceProcessor:
                 self.engine.say(text)
                 self.engine.runAndWait()
             else:
-                logger.warning("TTS engine not available, text only output")
+                if not self._tts_warning_logged:
+                    logger.warning("TTS engine not available, using text-only output.")
+                    self._tts_warning_logged = True
         except Exception as e:
             logger.error(f"TTS failed: {e}")
             print(f"[AI] (TTS Failed): {text}")
@@ -154,7 +168,9 @@ class VoiceProcessor:
         """Clean up TTS resources"""
         try:
             if self.engine:
-                self.engine.stop()
+                engine = self.engine
+                self.engine = None
+                engine.stop()
                 logger.info("TTS engine cleaned up")
         except Exception as e:
             logger.error(f"Error cleaning up TTS engine: {e}")

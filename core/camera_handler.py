@@ -1,5 +1,5 @@
 """
-Camera Handler Module - Simplified version
+Camera Handler Module
 Manages camera operations, object detection, and frame processing.
 Supports both YOLO and custom CNN models with unified interface.
 """
@@ -8,23 +8,25 @@ import cv2
 import torch
 import os
 import glob
+import time
+import sys
 import torch.nn as nn
 from torchvision import transforms
 from PIL import Image
 from typing import List, Dict, Optional, Tuple
 import numpy as np
 import logging
-
 # Set environment variable to allow unsafe loading for ultralytics models
 os.environ['TORCH_SERIALIZATION_SAFE_GLOBALS'] = 'False'
 
 logger = logging.getLogger(__name__)
 
-# Import CustomCNN from training module
+# Import CustomCNN Lightning module from the COCO training pipeline
 try:
-    from training.train_cnn_model import CustomCNN
-except ImportError as e:
+    from training.train_cnn_model_coco_lightning import CustomCNN
+except Exception as e:
     logger.error(f"CNN model import error: {e}")
+    raise
 
 class CNNObjectDetector:
     """CNN-based object detector for custom classification"""
@@ -39,69 +41,78 @@ class CNNObjectDetector:
     def _find_latest_model(self):
         core_dir = os.path.dirname(os.path.abspath(__file__))
         project_root = os.path.dirname(core_dir)
-        models_dir = os.path.join(project_root, 'models')
-        
-        model_files = glob.glob(os.path.join(models_dir, 'custom_cnn_*.pth'))
-        if not model_files:
-            raise FileNotFoundError("No trained models found. Please train a model first.")
-        return max(model_files, key=os.path.getctime)
+        checkpoints_dir = os.path.join(project_root, 'checkpoints')
+
+        candidates = []
+        candidates.extend(glob.glob(os.path.join(checkpoints_dir, 'best-*.ckpt')))
+        last_ckpt = os.path.join(checkpoints_dir, 'last.ckpt')
+        if os.path.exists(last_ckpt):
+            candidates.append(last_ckpt)
+        candidates.extend(glob.glob(os.path.join(checkpoints_dir, 'epoch=*.ckpt')))
+        candidates.extend(glob.glob(os.path.join(checkpoints_dir, 'interrupt-*.ckpt')))
+
+        if not candidates:
+            raise FileNotFoundError("No Lightning CNN checkpoints found in 'checkpoints/'. Please train a model first.")
+        return max(candidates, key=os.path.getctime)
     
     def _load_model(self):
+        if CustomCNN is None:
+            raise RuntimeError("CustomCNN class could not be imported.")
+
         model_path = self._find_latest_model()
-        checkpoint = torch.load(model_path, map_location=self.device)
-        
-        self.class_names = checkpoint['class_names']
-        num_classes = len(self.class_names)
-        
-        hyperparams = checkpoint.get('hyperparameters', {})
-        dropout_rate = hyperparams.get('dropout_rate', 0.2)
-        num_filters = hyperparams.get('num_filters', 16)
-        
-        self.model = CustomCNN(num_classes, dropout_rate, num_filters).to(self.device)
-        self.model.load_state_dict(checkpoint['model_state_dict'])
+
+        model = CustomCNN.load_from_checkpoint(model_path, map_location=self.device)
+        self.model = model.to(self.device)
         self.model.eval()
-        
+        # Expect class names saved in the Lightning module
+        self.class_names = getattr(self.model, 'class_names', None)
+        if not self.class_names:
+            num_classes = getattr(self.model.hparams, 'num_classes', None) or getattr(self.model, 'fc').out_features
+            self.class_names = [str(i) for i in range(num_classes)]
+
         self.transform = transforms.Compose([
             transforms.Resize((224, 224)),
             transforms.ToTensor(),
             transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
         ])
-        
+
         logger.info(f"CNN Model loaded: {model_path}")
         logger.info(f"Classes: {self.class_names}")
     
     def predict(self, image):
         if image is None or image.size == 0:
-            return None, 0.0
-        
+            return [], []
+
         try:
             image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             pil_image = Image.fromarray(image_rgb)
             input_tensor = self.transform(pil_image).unsqueeze(0).to(self.device)
-            
+
             with torch.no_grad():
-                outputs = self.model(input_tensor)
-                probabilities = torch.nn.functional.softmax(outputs, dim=1)
-                confidence, predicted_class = torch.max(probabilities, 1)
-                
-                confidence = confidence.item()
-                predicted_class = predicted_class.item()
-                
-                if confidence >= self.confidence_threshold:
-                    class_name = self.class_names[predicted_class]
-                    return class_name, confidence
-                else:
-                    return None, confidence
-                    
+                logits = self.model(input_tensor)
+                probs = torch.sigmoid(logits).squeeze(0)
+                probs_cpu = probs.detach().cpu()
+                indices = (probs_cpu >= self.confidence_threshold).nonzero(as_tuple=False).flatten().tolist()
+
+                labels = [self.class_names[i] for i in indices]
+                confidences = [float(probs_cpu[i].item()) for i in indices]
+
+                # If none exceed threshold, still return the top-1 for transparency
+                if not labels and self.class_names:
+                    top_idx = int(torch.argmax(probs).item())
+                    return [self.class_names[top_idx]], [float(probs_cpu[top_idx].item())]
+
+                return labels, confidences
+
         except Exception as e:
             logger.error(f"CNN prediction error: {e}")
-            return None, 0.0
+            return [], []
 
 class CameraHandler:
     """Unified camera handler supporting both YOLO and CNN models"""
 
     def __init__(self, camera_index=0, width=1280, height=720, model_type="yolo", model_path="models/yolov8n.pt", confidence_threshold=0.5):
-        self.camera_index = camera_index
+        self.camera_index = self._normalize_camera_source(camera_index)
         self.width = width
         self.height = height
         self.model_type = model_type
@@ -110,18 +121,130 @@ class CameraHandler:
         self.cnn_model = None
         self.model_path = model_path
         self.confidence_threshold = confidence_threshold
+
+    def _camera_readable(self, cap, warmup_reads=10):
+        """Return True if the capture object can provide at least one frame."""
+        if not cap or not cap.isOpened():
+            return False
+
+        for _ in range(warmup_reads):
+            ok, frame = cap.read()
+            if ok and frame is not None and frame.size > 0:
+                return True
+            time.sleep(0.03)
+        return False
+
+    def _normalize_camera_source(self, source):
+        """Normalize source values from CLI/env/config into int index or string path."""
+        if isinstance(source, int):
+            return source
+
+        if isinstance(source, str):
+            value = source.strip()
+            if value.isdigit():
+                return int(value)
+            return value
+
+        try:
+            return int(source)
+        except (TypeError, ValueError):
+            return str(source)
+
+    def _candidate_camera_sources(self):
+        """Build ordered camera source candidates (device path first on Linux)."""
+        candidates = []
+        source = self._normalize_camera_source(self.camera_index)
+
+        if isinstance(source, int):
+            if sys.platform.startswith("linux"):
+                dev_path = f"/dev/video{source}"
+                if os.path.exists(dev_path):
+                    candidates.append(dev_path)
+            candidates.append(source)
+        elif isinstance(source, str):
+            candidates.append(source)
+
+        scan_all = os.getenv("AI_STUDIO_CAM_SCAN_ALL_DEVICES", "0") == "1"
+        if scan_all and sys.platform.startswith("linux"):
+            for path in sorted(glob.glob("/dev/video*")):
+                suffix = path.replace("/dev/video", "", 1)
+                if suffix.isdigit():
+                    candidates.append(path)
+                    candidates.append(int(suffix))
+
+        # De-duplicate while preserving order
+        return list(dict.fromkeys(candidates))
+
+    def _source_backends(self, source):
+        """Preferred OpenCV backends for a given source."""
+        if not sys.platform.startswith("linux"):
+            return [cv2.CAP_ANY]
+
+        if isinstance(source, str) and source.startswith("/dev/video"):
+            return [cv2.CAP_V4L2]
+
+        return [cv2.CAP_V4L2, cv2.CAP_ANY]
+
+    def _open_capture(self, source, backend):
+        """Open a capture source with backend, handling OpenCV API variants."""
+        try:
+            return cv2.VideoCapture(source, backend)
+        except TypeError:
+            return cv2.VideoCapture(source)
+
+    def _open_camera_with_fallback(self):
+        """Try camera sources/backends and keep the first that can produce frames."""
+        candidates = self._candidate_camera_sources()
+        if not candidates:
+            raise RuntimeError("No camera devices found to probe")
+
+        tried = []
+        for source in candidates:
+            for backend in self._source_backends(source):
+                cap = self._open_capture(source, backend)
+                if not cap.isOpened():
+                    cap.release()
+                    tried.append(f"{source!r}@{backend}:open_failed")
+                    continue
+
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+                if self._camera_readable(cap):
+                    self.camera_index = source
+                    return cap
+
+                cap.release()
+                tried.append(f"{source!r}@{backend}:no_frames")
+
+        tried_msg = ", ".join(tried[:16])
+        if len(tried) > 16:
+            tried_msg += ", ..."
+        raise RuntimeError(
+            f"Failed to open a readable camera stream. Tried: {tried_msg}"
+        )
+
+    def _suppress_opencv_logs(self):
+        """Best-effort OpenCV log suppression across OpenCV API variants."""
+        try:
+            if hasattr(cv2, "setLogLevel"):
+                cv2.setLogLevel(0)
+                return
+
+            # Fallback for OpenCV builds exposing logging via cv2.utils.logging
+            if hasattr(cv2, "utils") and hasattr(cv2.utils, "logging"):
+                cv2_log = cv2.utils.logging
+                if hasattr(cv2_log, "setLogLevel"):
+                    log_level = getattr(cv2_log, "LOG_LEVEL_ERROR", 0)
+                    cv2_log.setLogLevel(log_level)
+        except Exception as e:
+            logger.debug(f"Could not set OpenCV log level: {e}")
         
     def initialize(self):
         """Initialize camera and selected model"""
-        cv2.setLogLevel(0)
+        self._suppress_opencv_logs()
         
         # Initialize camera
-        self.cap = cv2.VideoCapture(self.camera_index)
-        if not self.cap.isOpened():
-            raise RuntimeError(f"Failed to open camera {self.camera_index}")
-            
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+        self.cap = self._open_camera_with_fallback()
         
         # Initialize selected model
         if self.model_type == "yolo":
@@ -131,7 +254,9 @@ class CameraHandler:
         else:
             raise ValueError(f"Unknown model type: {self.model_type}")
         
-        logger.info(f"Camera and {self.model_type.upper()} model initialized successfully")
+        logger.info(
+            f"Camera {self.camera_index} and {self.model_type.upper()} model initialized successfully"
+        )
     
     def _init_yolo(self):
         """Initialize YOLO model"""
@@ -200,17 +325,19 @@ class CameraHandler:
             raise RuntimeError("CNN model not initialized")
             
         try:
-            class_name, confidence = self.cnn_model.predict(frame)
-            
+            labels, confidences = self.cnn_model.predict(frame)
+
             annotated_frame = frame.copy()
-            if class_name:
-                text = f"{class_name}: {confidence:.2f}"
-                cv2.putText(annotated_frame, text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-                return annotated_frame, [class_name]
+            if labels:
+                for idx, (label, conf) in enumerate(zip(labels, confidences)):
+                    text = f"{label}: {conf:.2f}"
+                    y = 30 + idx * 28
+                    cv2.putText(annotated_frame, text, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+                return annotated_frame, labels
             else:
                 cv2.putText(annotated_frame, "No confident detection", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
                 return annotated_frame, []
-                
+
         except Exception as e:
             logger.error(f"CNN detection failed: {e}")
             return frame, []

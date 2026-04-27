@@ -1,6 +1,6 @@
 """
-Memory Manager Module - Further simplified version
-Manages visual memory, embeddings, and database operations.
+Memory Manager Module 
+Manages visual memory, embeddings, and local storage operations.
 """
 
 import logging
@@ -16,8 +16,9 @@ import open_clip
 
 logger = logging.getLogger(__name__)
 
+
 class MemoryManager:
-    """Unified memory manager for visual memory, embeddings, and database operations"""
+    """Unified memory manager for visual memory, embeddings, and local storage"""
     
     def __init__(self, snapshot_interval=15):
         self.snapshot_interval = snapshot_interval
@@ -35,15 +36,16 @@ class MemoryManager:
         # Initialize components
         self._init_clip()
         self._init_storage()
-        self._init_mongodb()
         self._load_existing_data()
     
     def _init_clip(self):
         """Initialize CLIP model"""
         try:
-            self.clip_model, _, self.clip_preprocess = open_clip.create_model_and_transforms("ViT-B-32", pretrained="openai")
+            # Use the matching quickgelu variant to avoid model/pretrained mismatch warnings.
+            clip_arch = "ViT-B-32-quickgelu"
+            self.clip_model, _, self.clip_preprocess = open_clip.create_model_and_transforms(clip_arch, pretrained="openai")
             self.clip_model = self.clip_model.to(self.device)
-            self.clip_tokenizer = open_clip.get_tokenizer("ViT-B-32")
+            self.clip_tokenizer = open_clip.get_tokenizer(clip_arch)
             logger.info("CLIP model initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize CLIP model: {e}")
@@ -55,28 +57,9 @@ class MemoryManager:
         self.faiss_index = faiss.IndexFlatL2(self.DIM)
         self.metadata = []
     
-    def _init_mongodb(self):
-        """Initialize MongoDB connection if available"""
-        self.mongodb_enabled = False
-        try:
-            from pymongo.mongo_client import MongoClient
-            from pymongo.server_api import ServerApi
-            
-            uri = "mongodb+srv://sairamkarthikmalladi:<b413Sf103OeUIouI>@cluster0.zntg1pw.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
-            self.client = MongoClient(uri, server_api=ServerApi('1'), serverSelectionTimeoutMS=5000)
-            self.client.admin.command('ping')
-            
-            self.db = self.client["Ai_Studio_Cam"]
-            self.collection = self.db["snapshots"]
-            self.mongodb_enabled = True
-            logger.info("✅ Connected to MongoDB Atlas")
-        except Exception:
-            logger.info("📁 Using local storage only")
-    
     def _load_existing_data(self):
         """Load existing metadata and FAISS index"""
-        self.metadata = self._load_all_metadata()
-        if not self.metadata and os.path.exists(self.metadata_path):
+        if os.path.exists(self.metadata_path):
             try:
                 with open(self.metadata_path, "r") as f:
                     self.metadata = json.load(f)
@@ -131,7 +114,6 @@ class MemoryManager:
         }
         
         self.metadata.append(entry)
-        self._save_snapshot_to_db(entry.copy())
         self._save_local_data()
     
     def _save_local_data(self):
@@ -143,64 +125,23 @@ class MemoryManager:
         except Exception as e:
             logger.error(f"Failed to save local data: {e}")
     
-    def _save_snapshot_to_db(self, metadata_entry):
-        """Save snapshot to MongoDB if available"""
-        if self.mongodb_enabled:
-            try:
-                result = self.collection.insert_one(metadata_entry)
-                logger.info(f"[DB] Snapshot saved with ID: {result.inserted_id}")
-            except Exception as e:
-                logger.error(f"[ERROR] Failed to save to database: {e}")
-    
-    def _load_all_metadata(self):
-        """Load metadata from MongoDB if available"""
-        if self.mongodb_enabled:
-            try:
-                return list(self.collection.find({}, {"_id": 0}))
-            except Exception as e:
-                logger.error(f"[ERROR] Failed to load metadata from database: {e}")
-        return []
-    
-    def _query_mongodb(self, query, fallback_func):
-        """Generic MongoDB query with fallback to local search"""
-        if self.mongodb_enabled:
-            try:
-                return list(self.collection.find(query, {"_id": 0}))
-            except Exception as e:
-                logger.error(f"[ERROR] MongoDB query failed: {e}")
-        return fallback_func()
-    
     def query_by_object(self, object_name):
-        """Query by object from MongoDB if available, otherwise search local metadata"""
-        def local_search():
-            return [entry for entry in self.metadata 
-                    if object_name.lower() in [obj.lower() for obj in entry['objects']]]
-        
-        return self._query_mongodb({"objects": object_name}, local_search)
+        """Query by object in local metadata"""
+        return [entry for entry in self.metadata 
+                if object_name.lower() in [obj.lower() for obj in entry['objects']]]
     
     def query_recent(self, seconds=30):
-        """Query recent snapshots from MongoDB if available, otherwise search local metadata"""
-        def local_search():
-            target_time = datetime.utcnow() - timedelta(seconds=seconds)
-            results = []
-            for entry in self.metadata:
-                try:
-                    entry_time = datetime.fromisoformat(entry['datetime'].replace('Z', '+00:00'))
-                    if entry_time >= target_time:
-                        results.append(entry)
-                except Exception:
-                    continue
-            return results
-        
-        if self.mongodb_enabled:
+        """Query recent snapshots in local metadata"""
+        target_time = datetime.utcnow() - timedelta(seconds=seconds)
+        results = []
+        for entry in self.metadata:
             try:
-                now = datetime.utcnow()
-                threshold = now - timedelta(seconds=seconds)
-                return list(self.collection.find({"datetime": {"$gte": threshold}}, {"_id": 0}))
-            except Exception as e:
-                logger.error(f"[ERROR] Failed to query recent snapshots: {e}")
-        
-        return local_search()
+                entry_time = datetime.fromisoformat(entry['datetime'].replace('Z', '+00:00'))
+                if entry_time >= target_time:
+                    results.append(entry)
+            except Exception:
+                continue
+        return results
     
     def search_similar_scene(self, query):
         """Search for similar scenes using CLIP"""
@@ -271,8 +212,7 @@ class MemoryManager:
             "total_snapshots": len(self.metadata),
             "faiss_embeddings": self.faiss_index.ntotal,
             "last_snapshot": self.metadata[-1]['timestamp'] if self.metadata else None,
-            "snapshot_interval": self.snapshot_interval,
-            "mongodb_enabled": self.mongodb_enabled
+            "snapshot_interval": self.snapshot_interval
         }
     
     def clear_memory(self):
@@ -290,14 +230,6 @@ class MemoryManager:
             for file in os.listdir(self.snapshots_dir):
                 if file.endswith('.jpg'):
                     os.remove(os.path.join(self.snapshots_dir, file))
-            
-            # Clear MongoDB if available
-            if self.mongodb_enabled:
-                try:
-                    self.collection.delete_many({})
-                    logger.info("MongoDB collection cleared")
-                except Exception as e:
-                    logger.warning(f"Failed to clear MongoDB: {e}")
             
             logger.info("Memory cleared successfully")
         except Exception as e:
