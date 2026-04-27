@@ -15,3 +15,7 @@ tests/
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+
+# Local training artifacts
+models/*.pth
+checkpoints/
