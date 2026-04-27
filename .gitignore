@@ -8,3 +8,10 @@ dataset/
 coco_dataset/
 tests/
 *.rar
+
+# Local editor settings
+.vscode/
+
+# pixi environments
+.pixi/*
+!.pixi/config.toml
