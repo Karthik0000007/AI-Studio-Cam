@@ -1,4 +1,4 @@
-"""COCO Multi-Label CNN Training - Simplified"""
+"""COCO Multi-Label CNN Training"""
 
 import os, torch, optuna, json
 import torch.nn as nn, torch.optim as optim
@@ -65,8 +65,6 @@ class COCODataset(Dataset):
         
         if max_samples:
             self.samples = self.samples[:max_samples]
-        
-        print(f"Loaded {len(self.samples)} images with {len(self.class_names)} classes")
     
     def __len__(self):
         return len(self.samples)
@@ -238,11 +236,8 @@ def train_model(params, train_dataset, val_dataset, num_classes, max_epochs, pat
     best_val_loss, best_model_state, patience_counter = float('inf'), None, 0
     
     for epoch in range(max_epochs):
-        print(f"\nEpoch {epoch+1}/{max_epochs}")
         train_loss, train_acc = run_epoch(model, train_loader, criterion, optimizer, accumulation_steps)
         val_loss, val_acc = run_epoch(model, val_loader, criterion)
-        print(f"Train: Loss={train_loss:.4f}, Acc={train_acc:.2f}%")
-        print(f"Val:   Loss={val_loss:.4f}, Acc={val_acc:.2f}%")
         
         if trial:
             trial.report(val_acc, epoch)
@@ -254,7 +249,6 @@ def train_model(params, train_dataset, val_dataset, num_classes, max_epochs, pat
         else:
             patience_counter += 1
             if patience_counter >= patience:
-                print(f"Early stopping at epoch {epoch+1}")
                 break
     
     return val_acc, best_model_state
@@ -281,16 +275,14 @@ def optimize_hyperparameters(train_dataset, val_dataset, num_classes, n_trials=1
         pruner=optuna.pruners.MedianPruner(n_startup_trials=5, n_warmup_steps=2)
     )
     
-    print(f"Starting hyperparameter optimization with {n_trials} trials...")
     study.optimize(objective, n_trials=n_trials, timeout=1800)  # 30 min timeout
     
-    print(f"Best validation accuracy: {study.best_value:.2f}%")
-    print(f"Best hyperparameters: {study.best_params}")
     return study.best_params
 
 
 def main():
     """Main training function"""
+    # Default configuration
     dataset_path = './data/coco_dataset'
     models_dir = 'models'
     trials = 15
@@ -305,26 +297,19 @@ def main():
     ]
     for file_path in required_files:
         if not os.path.exists(file_path):
-            print(f"Required file not found: {file_path}")
-            print("Please ensure the COCO dataset is properly structured")
             return
     
     # Load datasets
     train_dataset, val_dataset, test_dataset = create_datasets(dataset_path, max_samples)
     if len(train_dataset) == 0:
-        print("No training samples found!")
         return
     
     num_classes = len(train_dataset.class_names)
-    print(f"Dataset loaded - Train: {len(train_dataset)}, Val: {len(val_dataset)}, Test: {len(test_dataset)}")
-    print(f"Number of classes: {num_classes}")
     
     # Optimize hyperparameters
     best_params = optimize_hyperparameters(train_dataset, val_dataset, num_classes, trials)
     
     # Final training
-    print("\n=== Final Training with Best Hyperparameters ===")
-    print(f"Parameters: {best_params}")
     best_val_acc, best_model_state = train_model(best_params, train_dataset, val_dataset, num_classes, epochs, 10)
     
     # Test evaluation
@@ -349,13 +334,6 @@ def main():
     # Calculate model size
     model = CustomCNN(num_classes, best_params['dropout_rate'])
     total_params = sum(p.numel() for p in model.parameters())
-    
-    print(f"\n=== Training Complete ===")
-    print(f"Best Validation Accuracy: {best_val_acc:.2f}%")
-    print(f"Test Accuracy: {test_acc:.2f}%")
-    print(f"Model Parameters: {total_params:,}")
-    print(f"Model Size: {total_params * 4 / 1024 / 1024:.1f} MB")
-    print(f"Model saved: {model_path}")
 
 
 if __name__ == "__main__":
