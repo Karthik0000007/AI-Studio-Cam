@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to AI Studio Cam will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Comprehensive test suite with pytest for all core modules
+- MIT License file
+- CONTRIBUTING.md with contribution guidelines
+- pyproject.toml for modern Python packaging
+- .env.example for environment variable configuration
+- GitHub Actions CI/CD workflow
+- Dockerfile and docker-compose.yml for containerized deployment
+- .dockerignore for optimized Docker builds
+- Architecture documentation (ARCHITECTURE.md)
+- CHANGELOG.md for tracking changes
+
+### Changed
+- Fixed src directory reference in main.py (removed non-existent path)
+- Improved project structure documentation
+
+### Security
+- Added .env.example to prevent accidental secret commits
+- Added bandit security linter to CI pipeline
+- Added safety dependency check to CI pipeline
+
+## [0.1.0] - 2024-08
+
+### Added
+- Real-time camera feed with OpenCV
+- Dual model support: YOLO and Custom CNN
+- CLIP-based visual embeddings with FAISS search
+- Voice interface with Whisper speech recognition
+- Text-to-speech with pyttsx3
+- Persistent memory storage with local JSON + FAISS index
+- Lightning-based CNN training pipeline with Optuna hyperparameter tuning
+- Linux virtual camera launcher script
+- pixi workspace configuration
+- Runtime keyboard controls for model switching, confidence adjustment, memory management
+- Voice commands for object recall, time-based recall, and semantic search
+
+[Unreleased]: https://github.com/yourusername/ai-studio-cam/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/yourusername/ai-studio-cam/releases/tag/v0.1.0

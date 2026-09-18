@@ -6,7 +6,17 @@ memory/
 snapshots/
 dataset/
 coco_dataset/
-tests/
+tests/__pycache__/
+**/__pycache__/
+*.log
+
+# Local agent metadata
+.commandcode/
+
+# Local secrets
+.env
+.env.*
+!.env.example
 *.rar
 
 # Local editor settings
