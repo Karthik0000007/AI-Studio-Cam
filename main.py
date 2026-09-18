@@ -15,8 +15,6 @@ import glob
 # Fix Qt MIME database warning on Windows
 os.environ['QT_LOGGING_RULES'] = '*.debug=false;qt.qpa.*=false'
 
-sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
-
 from core.camera_handler import CameraHandler
 from core.voice_processor import VoiceProcessor
 from core.memory_manager import MemoryManager
@@ -334,15 +332,16 @@ class AIStudioCam:
                         stats = self.memory_manager.get_memory_stats()
                         print("\n=== Memory Statistics ===")
                         print(f"Total snapshots: {stats.get('total_snapshots', 0)}")
-                        print(f"Memory usage: {stats.get('memory_usage', 'Unknown')}")
+                        print(f"FAISS embeddings: {stats.get('faiss_embeddings', 0)}")
                         print(f"Last snapshot: {stats.get('last_snapshot', 'Never')}")
+                        print(f"Snapshot interval: {stats.get('snapshot_interval', 15)}s")
                         print("=" * 30)
                     except Exception as e:
                         print(f"Memory stats error: {e}")
                 elif key == ord('r'):
                     # Recent snapshots from last few minutes
                     try:
-                        recent_snapshots = self.memory_manager.get_recent_snapshots(minutes=5)
+                        recent_snapshots = self.memory_manager.query_recent(seconds=300)
                         if recent_snapshots:
                             print(f"\n=== Recent Snapshots (Last 5 minutes) ===")
                             for snapshot in recent_snapshots:
@@ -358,9 +357,9 @@ class AIStudioCam:
                     try:
                         search_object = input("Enter object to search for: ").strip()
                         if search_object:
-                            last_seen = self.memory_manager.find_object_last_seen(search_object)
+                            last_seen = self.memory_manager.find_last_seen_object(search_object)
                             if last_seen:
-                                print(f"'{search_object}' was last seen at: {last_seen}")
+                                print(f"'{search_object}' was last seen at: {last_seen['timestamp']}")
                             else:
                                 print(f"'{search_object}' not found in memory")
                     except Exception as e:
