@@ -1,12 +1,14 @@
 """The ``aisc`` command."""
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 
 from ai_studio_cam import __version__
 from ai_studio_cam.config import Paths, load_settings
 from ai_studio_cam.domain.errors import AiscError, ModelCorrupt, ModelMissing
+from ai_studio_cam.domain.types import ComponentState, FrameResult
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -33,7 +35,13 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", title="commands", metavar="COMMAND")
 
     doctor = commands.add_parser("doctor", help="check every component and suggest fixes")
+    doctor.add_argument("--camera", action="store_true", help="also open the camera briefly")
     doctor.set_defaults(run=_doctor)
+
+    run = commands.add_parser("run", help="watch a camera or video and print what is detected")
+    run.add_argument("--source", help="camera:<number> or file:<path>, default: AISC_SOURCE")
+    run.add_argument("--no-memory", action="store_true", help="do not save memories")
+    run.set_defaults(run=_run)
 
     cameras = commands.add_parser("cameras", help="list the cameras that deliver an image")
     cameras.set_defaults(run=_cameras)
@@ -51,9 +59,70 @@ def _parser() -> argparse.ArgumentParser:
 def _doctor(options: argparse.Namespace) -> int:
     from ai_studio_cam.doctor import diagnose, report
 
-    text, healthy = report(diagnose(load_settings()))
+    text, healthy = report(diagnose(load_settings(), camera=options.camera))
     print(text)
     return 0 if healthy else 1
+
+
+def _run(options: argparse.Namespace) -> int:
+    from ai_studio_cam.adapters import yolox
+    from ai_studio_cam.adapters.camera import make_source
+    from ai_studio_cam.adapters.model_store import ModelStore, load_manifest
+    from ai_studio_cam.logs import setup_logging
+    from ai_studio_cam.runtime.pipeline import Pipeline
+
+    overrides = {"source": options.source} if options.source else {}
+    settings = load_settings(**overrides)
+    paths = Paths.from_data_dir(settings.data_dir)
+    setup_logging(paths.logs, sys.stderr)
+    store = ModelStore(paths.models, load_manifest())
+    source = make_source(settings.source, settings.width, settings.height)
+    if settings.source.startswith("file:"):
+        # A camera can come back, so it is retried. A bad file is reported at once.
+        source.open()
+        source.close()
+    detector = yolox.YoloxDetector(
+        lambda: store.path(settings.detector),
+        yolox.INPUT_SIZES[settings.detector],
+        settings.confidence,
+        settings.nms_iou,
+        settings.provider,
+        detector_id=settings.detector,
+    )
+    pipeline = Pipeline(source, detector, _print_result)
+    pipeline.start()
+    try:
+        while not pipeline.wait_finished(0.2):
+            pass
+        _, detector_status = pipeline.statuses()
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        pipeline.stop()
+    if detector_status.state is ComponentState.FAILED:
+        print(f"Error ({detector_status.code}): {detector_status.detail}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _print_result(result: FrameResult) -> None:
+    line = {
+        "frame_id": result.frame.frame_id,
+        "captured_at": result.frame.captured_at.isoformat(),
+        "inference_ms": round(result.inference_ms, 1),
+        "detections": [
+            {
+                "class": found.class_name,
+                "confidence": round(found.confidence, 3),
+                "box": [
+                    round(value, 1)
+                    for value in (found.bbox.x1, found.bbox.y1, found.bbox.x2, found.bbox.y2)
+                ],
+            }
+            for found in result.detections
+        ],
+    }
+    print(json.dumps(line), flush=True)
 
 
 def _cameras(options: argparse.Namespace) -> int:

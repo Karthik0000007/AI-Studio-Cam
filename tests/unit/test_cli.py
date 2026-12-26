@@ -4,6 +4,7 @@ import pytest
 
 from ai_studio_cam.adapters import camera
 from ai_studio_cam.cli import main
+from ai_studio_cam.domain.errors import CameraUnavailable
 from ai_studio_cam.domain.types import SourceInfo
 
 
@@ -81,3 +82,26 @@ def test_cameras_lists_what_was_found(
     monkeypatch.setattr(camera, "list_cameras", lambda: [])
     assert main(["cameras"]) == 1
     assert "No camera" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("arguments", "opened"), [([], False), (["--camera"], True)])
+def test_doctor_opens_the_camera_only_when_asked(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arguments: list[str],
+    opened: bool,
+) -> None:
+    calls = []
+
+    def open_camera(self: camera.CameraSource) -> None:
+        calls.append(self)
+        raise CameraUnavailable("busy")
+
+    monkeypatch.setattr(camera.CameraSource, "open", open_camera)
+
+    main(["doctor", *arguments])
+
+    output = capsys.readouterr().out
+    assert bool(calls) is opened
+    assert ("camera_unavailable" in output) is opened
+    assert "camera " in output

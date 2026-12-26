@@ -4,7 +4,7 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo
 
 import platformdirs
@@ -72,13 +72,14 @@ class Settings(BaseSettings):
         return value
 
 
-def load_settings() -> Settings:
+def load_settings(**overrides: Any) -> Settings:
+    """Read the environment. ``overrides`` win, for example command line options."""
     known = {f"{PREFIX}{name}".upper() for name in Settings.model_fields}
     for name in sorted(os.environ):
         if name.upper().startswith(PREFIX) and name.upper() not in known:
             logger.warning("Unknown setting %s is ignored", name)
     try:
-        return Settings()
+        return Settings(**overrides)
     except ValidationError as error:
         problems = "; ".join(
             f"{PREFIX}{str(item['loc'][0]).upper()}: {item['msg']}" for item in error.errors()

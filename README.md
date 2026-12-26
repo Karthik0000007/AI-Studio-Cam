@@ -6,11 +6,14 @@ The goal is an app that watches a camera, saves a snapshot when the scene meanin
 changes, and answers questions such as "when did I last see my phone?" in English and
 Japanese, on an ordinary laptop with no cloud service.
 
-> **Status: pre-alpha.** The camera, detection, memory and search features do not exist
-> in this version yet. Only the foundation below works.
+> **Status: pre-alpha.** Detection works from the command line. Memory, search and the web
+> interface do not exist in this version yet.
 
 ## What works today
 
+- `aisc run` detects objects in a camera or video with YOLOX on ONNX Runtime and prints one
+  JSON line per result. If the camera is unplugged, it keeps trying to reconnect.
+- `aisc cameras` lists the cameras that deliver an image.
 - `aisc doctor` checks the data folder and the models, and suggests fixes.
 - `aisc models fetch` downloads the models and verifies their checksums. It is the only
   command that uses the network.
@@ -20,7 +23,6 @@ Japanese, on an ordinary laptop with no cloud service.
 
 ## What is planned
 
-- Object detection with YOLOX on ONNX Runtime
 - Snapshots stored on your own computer, with faces pixelated before saving
 - Search by object, time and description, in English and Japanese
 - A local web interface
@@ -36,6 +38,13 @@ uv sync
 uv run aisc models fetch
 uv run aisc doctor
 uv run python scripts/check.py
+```
+
+To detect objects, use one of these. Stop with Ctrl+C.
+
+```shell
+uv run aisc run --source camera:0
+uv run aisc run --source file:clip.mp4
 ```
 
 Windows 11 and Ubuntu are the supported systems.
