@@ -16,6 +16,7 @@ node_modules/
 
 # Personal data: never commit camera images, audio or databases
 /memory/
+/.aisc-data/
 /snapshots/
 /evaluation-photos/
 *.[jJ][pP][gG]

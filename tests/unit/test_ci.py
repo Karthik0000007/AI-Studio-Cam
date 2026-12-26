@@ -49,6 +49,9 @@ def test_check_job_runs_the_locked_check_on_both_systems() -> None:
     assert 'python-version: "3.12"' in lines
     assert "- run: uv sync --locked" in lines
     assert "- run: uv run --locked python scripts/check.py" in lines
+    assert "- run: uv run --locked aisc models fetch" in lines
+    assert "- run: uv run --locked pytest -m model" in lines
+    assert "key: models-${{ hashFiles('models/manifest.toml') }}" in lines
     assert not [line for line in lines if line.startswith(("if:", "- if:"))]
 
 

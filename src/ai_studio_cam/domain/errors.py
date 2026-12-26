@@ -45,3 +45,7 @@ class DownloadFailed(AiscError):
 
 class StorageUnavailable(AiscError):
     code = "storage_unavailable"
+
+
+class ProviderUnavailable(AiscError):
+    code = "provider_unavailable"
