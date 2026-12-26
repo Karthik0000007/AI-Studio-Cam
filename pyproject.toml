@@ -20,7 +20,9 @@ classifiers = [
 ]
 # Each phase adds the dependencies it starts to use. ONNX Runtime is not here:
 # see the "cpu" group below.
-dependencies = []
+dependencies = [
+    "numpy>=2.1,<3",
+]
 
 [project.optional-dependencies]
 gpu = ["onnxruntime-gpu>=1.20,<2"]

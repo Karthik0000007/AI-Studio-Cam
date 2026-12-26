@@ -1,0 +1,35 @@
+"""Errors with a stable ``code`` that the interface translates."""
+
+from typing import ClassVar
+
+
+class AiscError(Exception):
+    code: ClassVar[str] = "internal_error"
+
+
+class CameraUnavailable(AiscError):
+    code = "camera_unavailable"
+
+
+class CameraDisconnected(AiscError):
+    code = "camera_disconnected"
+
+
+class SourceEnded(AiscError):
+    code = "source_ended"
+
+
+class ModelMissing(AiscError):
+    code = "model_missing"
+
+
+class ModelCorrupt(AiscError):
+    code = "model_corrupt"
+
+
+class StorageFull(AiscError):
+    code = "storage_full"
+
+
+class NotFound(AiscError):
+    code = "not_found"
