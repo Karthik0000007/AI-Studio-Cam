@@ -1,0 +1,277 @@
+"""Events in SQLite, which is the source of truth.
+
+A row always has an image file: files are written before rows and deleted after them.
+A file without a row is a leftover, and ``reconcile`` removes it.
+
+Only the memory thread writes. Other threads may read, each through its own connection.
+"""
+
+import logging
+import sqlite3
+import threading
+import uuid
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ai_studio_cam.adapters.snapshot_store import SnapshotStore
+from ai_studio_cam.domain.errors import (
+    AiscError,
+    NotFound,
+    StorageDamaged,
+    StorageFull,
+    StorageUnavailable,
+)
+from ai_studio_cam.domain.types import BBox, Detection, EventReason, Image, MemoryEvent
+
+logger = logging.getLogger(__name__)
+
+# One tuple of statements per schema version. Never change an entry after a release.
+MIGRATIONS = (
+    (
+        """CREATE TABLE events (id TEXT PRIMARY KEY, captured_at TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          image_path TEXT NOT NULL UNIQUE, width INTEGER NOT NULL, height INTEGER NOT NULL,
+          faces_masked INTEGER NOT NULL, detector_id TEXT NOT NULL)""",
+        "CREATE INDEX events_time ON events(captured_at)",
+        """CREATE TABLE detections (event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+          class_name TEXT NOT NULL, class_id INTEGER NOT NULL, confidence REAL NOT NULL,
+          x1 REAL NOT NULL, y1 REAL NOT NULL, x2 REAL NOT NULL, y2 REAL NOT NULL)""",
+        "CREATE INDEX detections_class ON detections(class_name, event_id)",
+        # AUTOINCREMENT matters: the search index uses this id, so it must never be reused.
+        """CREATE TABLE embeddings (id INTEGER PRIMARY KEY AUTOINCREMENT,
+          event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+          encoder_id TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('pending','ready','failed')),
+          vector BLOB, attempts INTEGER NOT NULL DEFAULT 0, error_code TEXT,
+          UNIQUE(event_id, encoder_id))""",
+        """CREATE TABLE sightings (id INTEGER PRIMARY KEY, class_name TEXT NOT NULL,
+          first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
+          last_event_id TEXT REFERENCES events(id) ON DELETE SET NULL)""",
+        "CREATE INDEX sightings_class ON sightings(class_name, last_seen)",
+        "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    ),
+)
+
+
+def to_text(time: datetime) -> str:
+    """Use a fixed length, so that text order is time order."""
+    return time.astimezone(UTC).isoformat(timespec="microseconds")
+
+
+def _detection_row(event_id: str, found: Detection) -> tuple[str | int | float, ...]:
+    box = found.bbox
+    corners = (box.x1, box.y1, box.x2, box.y2)
+    return (event_id, found.class_name, found.class_id, found.confidence, *corners)
+
+
+@dataclass(frozen=True, slots=True)
+class ReconcileResult:
+    files_removed: int
+    events_removed: int
+
+
+class EventRepository:
+    def __init__(self, path: Path, store: SnapshotStore, *, encoder_id: str | None = None) -> None:
+        """With an ``encoder_id``, every new event is queued for embedding."""
+        self._path = path
+        self._store = store
+        self._encoder_id = encoder_id
+        self._local = threading.local()
+        self._lock = threading.Lock()
+        self._connections: list[sqlite3.Connection] = []
+
+    def open(self) -> None:
+        """Create or migrate the database. A damaged file is reported and left alone."""
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            version = self._connection().execute("PRAGMA user_version").fetchone()[0]
+            if version > len(MIGRATIONS):
+                raise StorageUnavailable(f"{self._path} was created by a newer version of the app")
+            for number, statements in enumerate(MIGRATIONS[version:], version + 1):
+                with self._transaction() as connection:
+                    for statement in statements:
+                        connection.execute(statement)
+                    connection.execute(f"PRAGMA user_version = {number}")
+        except sqlite3.OperationalError as error:
+            raise StorageUnavailable(f"cannot open {self._path}: {error}") from error
+        except sqlite3.DatabaseError as error:
+            raise StorageDamaged(f"{self._path} is damaged: {error}") from error
+        except OSError as error:
+            raise StorageUnavailable(f"cannot open {self._path}: {error}") from error
+
+    def close(self) -> None:
+        """Close the connections of all threads. Call this when no thread uses them."""
+        with self._lock:
+            for connection in self._connections:
+                connection.close()
+            self._connections.clear()
+            self._local = threading.local()
+
+    def add(
+        self,
+        image: Image,
+        *,
+        captured_at: datetime,
+        reason: EventReason,
+        faces_masked: int,
+        detector_id: str,
+        detections: Sequence[Detection],
+    ) -> MemoryEvent:
+        event_id = uuid.uuid4().hex
+        image_path = self._store.save(event_id, captured_at, image)
+        try:
+            height, width = image.shape[:2]
+            event = MemoryEvent(
+                id=event_id,
+                captured_at=captured_at,
+                reason=reason,
+                image_path=image_path,
+                width=width,
+                height=height,
+                faces_masked=faces_masked,
+                detector_id=detector_id,
+                detections=tuple(detections),
+            )
+            with self._transaction() as connection:
+                self._insert(connection, event)
+        except BaseException:
+            self._delete_file(image_path)
+            raise
+        return event
+
+    def get(self, event_id: str) -> MemoryEvent:
+        row = (
+            self._connection().execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        )
+        if row is None:
+            raise NotFound("there is no such memory")
+        return self._event(row)
+
+    def recent(self, limit: int) -> list[MemoryEvent]:
+        """Return the newest events first."""
+        rows = self._connection().execute(
+            "SELECT * FROM events ORDER BY captured_at DESC, id DESC LIMIT ?", (limit,)
+        )
+        return [self._event(row) for row in rows.fetchall()]
+
+    def count(self) -> int:
+        return int(self._connection().execute("SELECT count(*) FROM events").fetchone()[0])
+
+    def delete_event(self, event_id: str) -> None:
+        with self._transaction() as connection:
+            row = connection.execute(
+                "DELETE FROM events WHERE id = ? RETURNING image_path", (event_id,)
+            ).fetchone()
+        if row is None:
+            raise NotFound("there is no such memory")
+        self._delete_file(row["image_path"])
+
+    def reconcile(self) -> ReconcileResult:
+        """Repair what a killed process left behind. Run this before anything is saved."""
+        files = set(self._store.iter_paths())
+        rows = self._connection().execute("SELECT image_path FROM events").fetchall()
+        known = {row["image_path"] for row in rows}
+        with self._transaction() as connection:
+            connection.executemany(
+                "DELETE FROM events WHERE image_path = ?", [(path,) for path in known - files]
+            )
+        for path in files - known:
+            self._delete_file(path)
+        return ReconcileResult(len(files - known), len(known - files))
+
+    def _insert(self, connection: sqlite3.Connection, event: MemoryEvent) -> None:
+        connection.execute(
+            "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                event.id,
+                to_text(event.captured_at),
+                event.reason.value,
+                event.image_path,
+                event.width,
+                event.height,
+                event.faces_masked,
+                event.detector_id,
+            ),
+        )
+        connection.executemany(
+            "INSERT INTO detections VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [_detection_row(event.id, found) for found in event.detections],
+        )
+        if self._encoder_id is not None:
+            connection.execute(
+                "INSERT INTO embeddings (event_id, encoder_id, status) VALUES (?, ?, 'pending')",
+                (event.id, self._encoder_id),
+            )
+
+    def _event(self, row: sqlite3.Row) -> MemoryEvent:
+        found = self._connection().execute(
+            "SELECT * FROM detections WHERE event_id = ? ORDER BY rowid", (row["id"],)
+        )
+        return MemoryEvent(
+            id=row["id"],
+            captured_at=datetime.fromisoformat(row["captured_at"]),
+            reason=EventReason(row["reason"]),
+            image_path=row["image_path"],
+            width=row["width"],
+            height=row["height"],
+            faces_masked=row["faces_masked"],
+            detector_id=row["detector_id"],
+            detections=tuple(
+                Detection(
+                    d["class_id"],
+                    d["class_name"],
+                    d["confidence"],
+                    BBox(d["x1"], d["y1"], d["x2"], d["y2"]),
+                )
+                for d in found.fetchall()
+            ),
+        )
+
+    def _delete_file(self, path: str) -> None:
+        """Delete a file that no row refers to. If that fails, ``reconcile`` tries again."""
+        try:
+            self._store.delete(path)
+        except NotFound:
+            pass
+        except AiscError as error:
+            logger.warning("a snapshot file is still on disk until the next start: %s", error)
+
+    def _connection(self) -> sqlite3.Connection:
+        connection: sqlite3.Connection | None = getattr(self._local, "connection", None)
+        if connection is None:
+            # close() may run in another thread, so SQLite must not check the thread.
+            connection = sqlite3.connect(
+                self._path, timeout=5, isolation_level=None, check_same_thread=False
+            )
+            with self._lock:
+                self._connections.append(connection)
+            self._local.connection = connection
+            connection.row_factory = sqlite3.Row
+            for pragma in (
+                "busy_timeout=5000",
+                "journal_mode=WAL",
+                "foreign_keys=ON",
+                "secure_delete=ON",
+            ):
+                connection.execute(f"PRAGMA {pragma}")
+        return connection
+
+    @contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
+        connection = self._connection()
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            yield connection
+            connection.execute("COMMIT")
+        except BaseException as error:
+            if connection.in_transaction:
+                connection.execute("ROLLBACK")
+            if (
+                isinstance(error, sqlite3.OperationalError)
+                and error.sqlite_errorcode == sqlite3.SQLITE_FULL
+            ):
+                raise StorageFull("the disk is full") from error
+            raise

@@ -49,3 +49,7 @@ class StorageUnavailable(AiscError):
 
 class ProviderUnavailable(AiscError):
     code = "provider_unavailable"
+
+
+class StorageDamaged(AiscError):
+    code = "storage_damaged"
