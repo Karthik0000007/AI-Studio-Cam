@@ -56,10 +56,13 @@ conflicts = [[{ group = "cpu" }, { extra = "gpu" }]]
 [tool.hatch.build.targets.wheel]
 packages = ["src/ai_studio_cam"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"models/manifest.toml" = "ai_studio_cam/manifest.toml"
+
 # Hatchling does not read .git/info/exclude. Without this list, private local files
 # would end up in the source distribution.
 [tool.hatch.build.targets.sdist]
-only-include = ["src"]
+only-include = ["src", "models/manifest.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

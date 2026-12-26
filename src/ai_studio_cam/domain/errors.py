@@ -37,3 +37,7 @@ class NotFound(AiscError):
 
 class InvalidSetting(AiscError):
     code = "invalid_setting"
+
+
+class DownloadFailed(AiscError):
+    code = "download_failed"

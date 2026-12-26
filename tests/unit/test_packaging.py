@@ -208,6 +208,8 @@ def test_build_contains_only_the_package(tmp_path: Path) -> None:
     shutil.copytree(
         PACKAGE, project / "src" / "ai_studio_cam", ignore=shutil.ignore_patterns("__pycache__")
     )
+    (project / "models").mkdir()
+    shutil.copy(ROOT / "models" / "manifest.toml", project / "models")
     for private in ("CLAUDE.md", "docs/PLAN.md", "snapshots/a.jpg", "memory.db", "models/m.onnx"):
         path = project / private
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -227,12 +229,15 @@ def test_build_contains_only_the_package(tmp_path: Path) -> None:
 
     (sdist,) = (tmp_path / "dist").glob("*.tar.gz")
     with tarfile.open(sdist) as archive:
-        top_level = {name.split("/")[1] for name in archive.getnames() if "/" in name}
+        names = {name.split("/", 1)[1] for name in archive.getnames() if "/" in name}
     (wheel,) = (tmp_path / "dist").glob("*.whl")
     with zipfile.ZipFile(wheel) as archive:
         wheel_names = archive.namelist()
 
-    assert top_level <= {"src", "README.md", "LICENSE", "pyproject.toml", "PKG-INFO", ".gitignore"}
+    allowed = {"README.md", "LICENSE", "pyproject.toml", "PKG-INFO", ".gitignore"}
+    outside_package = {name for name in names if not name.startswith("src/ai_studio_cam/")}
+    assert outside_package <= {*allowed, "models/manifest.toml"}
+    assert "ai_studio_cam/manifest.toml" in wheel_names
     assert "ai_studio_cam/cli.py" in wheel_names
     assert {name.split("/")[0] for name in wheel_names} == {
         "ai_studio_cam",
