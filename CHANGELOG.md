@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- New `ai_studio_cam` package with an `aisc --version` command
+- `scripts/check.py`, which runs linting, format check, type check and tests
+- Locked dependencies in `uv.lock`
+
+### Changed
+- The project is being rebuilt as version 2.0 for Python 3.12 and 3.13, using uv
+- Hatchling replaces the broken build configuration
+
+### Removed
+- The 0.1 application, its CNN training code and its bundled model weights
+- Docker, pixi and `requirements.txt` installation
+
+## Changes after 0.1.0, before the rebuild
+
+### Added
 - Comprehensive test suite with pytest for all core modules
 - MIT License file
 - CONTRIBUTING.md with contribution guidelines
@@ -42,6 +57,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - pixi workspace configuration
 - Runtime keyboard controls for model switching, confidence adjustment, memory management
 - Voice commands for object recall, time-based recall, and semantic search
-
-[Unreleased]: https://github.com/yourusername/ai-studio-cam/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/yourusername/ai-studio-cam/releases/tag/v0.1.0

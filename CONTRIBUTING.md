@@ -1,81 +1,37 @@
-# Contributing to AI Studio Cam
+# Contributing
 
-Thank you for your interest in contributing to AI Studio Cam! This document provides guidelines for contributing to the project.
+The project is in the middle of a rebuild, so please open an issue before starting work
+on a feature.
 
-## Getting Started
+## Set up
 
-1. Fork the repository
-2. Clone your fork: `git clone https://github.com/yourusername/ai-studio-cam.git`
-3. Create a virtual environment: `python -m venv venv && source venv/bin/activate`
-4. Install dependencies: `pip install -r requirements.txt`
-5. Install dev dependencies: `pip install -e ".[dev]"`
+Install [uv](https://docs.astral.sh/uv/), then run:
 
-## Development Setup
-
-### Using pixi (recommended)
-```bash
-pixi install
-pixi run python main.py
+```shell
+uv sync
+uv run python scripts/check.py
 ```
 
-### Using pip
-```bash
-pip install -r requirements.txt
-pip install -e ".[dev]"
-python main.py
-```
+The check script runs Ruff (lint and format), mypy in strict mode and pytest. It must
+pass before a change is ready.
 
-## Code Style
+## Making a change
 
-- Follow PEP 8 guidelines
-- Use type hints where appropriate
-- Line length: 100 characters
-- Use black for formatting: `black .`
-- Use flake8 for linting: `flake8 .`
+1. Write a failing test, then the code that makes it pass.
+2. Do not weaken a test or threshold to make it pass.
+3. Give every new dependency an upper version bound and commit the updated `uv.lock`.
+4. Use [Conventional Commits](https://www.conventionalcommits.org/), for example
+   `fix: keep the newest frame`.
 
-## Testing
+## Rules for the code
 
-Run tests with pytest:
-```bash
-pytest
-```
+- Code must work on both Windows and Ubuntu.
+- `src/ai_studio_cam/domain/` imports only the standard library and numpy.
+- PyTorch, Ultralytics, Lightning, Transformers and PyMongo are not runtime dependencies.
+- Dependencies and models need a permissive licence such as MIT, BSD or Apache-2.0.
+- Never commit camera images, audio, databases, model weights or `.env` files.
 
-Run with coverage:
-```bash
-pytest --cov=core --cov=training
-```
+## Reporting a problem
 
-All new features should include tests.
-
-## Pull Request Process
-
-1. Create a feature branch: `git checkout -b feature/your-feature`
-2. Make your changes
-3. Add tests for new functionality
-4. Ensure all tests pass: `pytest`
-5. Update documentation if needed
-6. Submit a pull request
-
-## Commit Message Format
-
-Use conventional commits:
-- `feat:` new feature
-- `fix:` bug fix
-- `docs:` documentation changes
-- `refactor:` code refactoring
-- `test:` adding or updating tests
-- `chore:` maintenance tasks
-
-## Reporting Issues
-
-When reporting issues, please include:
-- Python version
-- Operating system
-- Camera type (if applicable)
-- Steps to reproduce
-- Expected behavior
-- Actual behavior
-
-## Code of Conduct
-
-Be respectful and constructive in all interactions.
+Include your operating system, Python version, the steps to reproduce the problem, and
+what you expected. Do not attach private camera images.

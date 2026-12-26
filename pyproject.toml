@@ -1,64 +1,72 @@
 [project]
 name = "ai-studio-cam"
-version = "0.1.0"
-description = "Real-time AI-powered memory system with computer vision, voice interface, and large language models"
+version = "2.0.0a0"
+description = "Local-first visual memory: remembers what a camera saw and answers questions about it"
 readme = "README.md"
-license = {text = "MIT"}
-requires-python = ">=3.8"
+requires-python = ">=3.12,<3.14"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
-    {name = "Hemanth Damineni", email = "hemanthdamineni@gmail.com"}
+    { name = "Hemanth Damineni", email = "hemanthdamineni@gmail.com" },
+    { name = "Sairam Karthik Malladi" },
 ]
-keywords = ["computer-vision", "object-detection", "ai", "voice-interface", "memory"]
+keywords = ["computer-vision", "object-detection", "local-first", "visual-search"]
 classifiers = [
-    "Development Status :: 4 - Beta",
-    "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
+    "Development Status :: 2 - Pre-Alpha",
+    "Operating System :: Microsoft :: Windows :: Windows 11",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.12",
-    "Topic :: Scientific/Engineering :: Artificial Intelligence",
-    "Topic :: Multimedia :: Video :: Capture",
+    "Programming Language :: Python :: 3.13",
 ]
+# Each phase adds the dependencies it starts to use. ONNX Runtime is not here:
+# see the "cpu" group below.
+dependencies = []
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=7.0",
-    "pytest-cov>=4.0",
-    "pytest-mock>=3.0",
-    "black>=23.0",
-    "flake8>=6.0",
-    "mypy>=1.0",
-]
-gpu = [
-    "torch>=2.0",
-    "torchvision>=0.15",
-]
+gpu = ["onnxruntime-gpu>=1.20,<2"]
+voice = ["sherpa-onnx>=2.0,<3"]
 
 [project.scripts]
-ai-studio-cam = "main:main"
+aisc = "ai_studio_cam.cli:main"
+
+[dependency-groups]
+# onnxruntime and onnxruntime-gpu overwrite each other's files, so only one may be
+# installed. A base dependency cannot be swapped out by an extra, so the CPU package
+# is a default group instead. For the GPU: uv sync --no-group cpu --extra gpu
+cpu = ["onnxruntime>=1.20,<2"]
+dev = [
+    "mypy>=2.5,<3",
+    "pytest>=9.2,<10",
+    "ruff>=0.17.8,<0.18",
+]
 
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
-build-backend = "setuptools.backends._legacy:_Backend"
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
 
-[tool.setuptools.packages.find]
-include = ["core*", "training*"]
+[tool.uv]
+default-groups = ["cpu", "dev"]
+conflicts = [[{ group = "cpu" }, { extra = "gpu" }]]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ai_studio_cam"]
+
+# Hatchling does not read .git/info/exclude. Without this list, private local files
+# would end up in the source distribution.
+[tool.hatch.build.targets.sdist]
+only-include = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-python_files = ["test_*.py"]
-python_classes = ["Test*"]
-python_functions = ["test_*"]
-addopts = "-v --tb=short"
-
-[tool.black]
-line-length = 100
-target-version = ["py38", "py39", "py310", "py311", "py312"]
+addopts = ["--strict-config", "--strict-markers"]
+filterwarnings = ["error"]
 
 [tool.mypy]
-python_version = "3.8"
-warn_return_any = true
-warn_unused_configs = true
+python_version = "3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "PTH", "RUF", "UP", "W"]
