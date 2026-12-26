@@ -53,7 +53,7 @@ class ModelStore:
         spec = self.spec(model_id)
         path = self._file(model_id)
         if not path.is_file():
-            raise ModelMissing(f"run: aisc models fetch {model_id}")
+            raise ModelMissing(f"not installed, run: aisc models fetch {model_id}")
         with path.open("rb") as file:
             digest = hashlib.file_digest(file, "sha256").hexdigest()
         if digest != spec.sha256:

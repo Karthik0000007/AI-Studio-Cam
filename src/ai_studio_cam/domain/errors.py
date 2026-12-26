@@ -41,3 +41,7 @@ class InvalidSetting(AiscError):
 
 class DownloadFailed(AiscError):
     code = "download_failed"
+
+
+class StorageUnavailable(AiscError):
+    code = "storage_unavailable"

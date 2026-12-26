@@ -38,3 +38,31 @@ def test_invalid_setting_is_a_readable_error(
 
     assert main(["models", "list"]) == 1
     assert "AISC_PORT" in capsys.readouterr().err
+
+
+def test_doctor_reports_each_component_with_a_fix(
+    capsys: pytest.CaptureFixture[str], data_dir: Path
+) -> None:
+    assert main(["doctor"]) == 1
+
+    output = capsys.readouterr().out
+    lines = {line.split()[0]: line for line in output.splitlines() if line[:1].isalpha()}
+    assert "ready" in lines["storage"]
+    assert "failed" in lines["yolox_s"]
+    assert "model_missing" in lines["yolox_s"]
+    assert "aisc models fetch yolox_s" in output
+    assert "failed" in lines["yunet"]
+    assert "yolox_tiny" not in lines
+    assert [path for path in data_dir.rglob("*") if path.is_file()] == []
+
+
+def test_doctor_reports_an_unusable_data_folder(
+    capsys: pytest.CaptureFixture[str], data_dir: Path
+) -> None:
+    data_dir.write_text("a file where the folder should be", encoding="utf-8")
+
+    assert main(["doctor"]) == 1
+
+    output = capsys.readouterr().out
+    assert "storage_unavailable" in output
+    assert "AISC_DATA_DIR" in output

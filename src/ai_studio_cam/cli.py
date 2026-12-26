@@ -32,6 +32,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", title="commands", metavar="COMMAND")
 
+    doctor = commands.add_parser("doctor", help="check every component and suggest fixes")
+    doctor.set_defaults(run=_doctor)
+
     models = commands.add_parser("models", help="list or download the AI models")
     actions = models.add_subparsers(dest="action", required=True, metavar="ACTION")
     listing = actions.add_parser("list", help="show which models are installed")
@@ -40,6 +43,14 @@ def _parser() -> argparse.ArgumentParser:
     fetch.add_argument("ids", nargs="*", metavar="ID", help="default: every model")
     fetch.set_defaults(run=_models_fetch)
     return parser
+
+
+def _doctor(options: argparse.Namespace) -> int:
+    from ai_studio_cam.doctor import diagnose, report
+
+    text, healthy = report(diagnose(load_settings()))
+    print(text)
+    return 0 if healthy else 1
 
 
 def _models_list(options: argparse.Namespace) -> int:

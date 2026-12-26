@@ -7,13 +7,16 @@ changes, and answers questions such as "when did I last see my phone?" in Englis
 Japanese, on an ordinary laptop with no cloud service.
 
 > **Status: pre-alpha.** The camera, detection, memory and search features do not exist
-> in this version yet. Only the project foundation below works.
+> in this version yet. Only the foundation below works.
 
 ## What works today
 
-- The package installs and builds on Python 3.12.
-- `aisc --version` prints the version.
-- One command runs the linter, format check, type check and tests.
+- `aisc doctor` checks the data folder and the models, and suggests fixes.
+- `aisc models fetch` downloads the models and verifies their checksums. It is the only
+  command that uses the network.
+- `aisc models list` shows which models are installed.
+- Settings come from `AISC_` environment variables, listed in
+  [.env.example](.env.example).
 
 ## What is planned
 
@@ -30,7 +33,8 @@ do not have one. From a clone of this repository, run:
 
 ```shell
 uv sync
-uv run aisc --version
+uv run aisc models fetch
+uv run aisc doctor
 uv run python scripts/check.py
 ```
 
