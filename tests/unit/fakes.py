@@ -3,11 +3,11 @@
 import threading
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
-from ai_studio_cam.domain.types import BBox, Detection, Frame, Image, SourceInfo
+from ai_studio_cam.domain.types import BBox, Detection, Frame, FrameResult, Image, SourceInfo
 
 
 def wait_until(condition: Callable[[], bool], timeout: float = 5) -> None:
@@ -77,3 +77,32 @@ class FakeDetector:
 
     def close(self) -> None:
         self.closed.set()
+
+
+class FakeMasker:
+    """Masks nothing, but reports one face for every image."""
+
+    def __init__(self) -> None:
+        self.load_error: Exception | None = None
+        self.mask_error: Exception | None = None
+
+    def load(self) -> None:
+        if self.load_error:
+            raise self.load_error
+
+    def mask(self, image: Image) -> tuple[Image, int]:
+        if self.mask_error:
+            raise self.mask_error
+        masked = image.copy()
+        masked[:] = 255
+        return masked, 1
+
+
+def frame_result(
+    classes: tuple[str, ...] = ("cup",), number: int = 1, seconds: float | None = None
+) -> FrameResult:
+    """A result at a simulated time, by default one tenth of a second per number."""
+    seconds = number * 0.1 if seconds is None else seconds
+    captured_at = datetime(2027, 1, 15, tzinfo=UTC) + timedelta(seconds=seconds)
+    frame = Frame(number, np.full((48, 64, 3), 100, np.uint8), captured_at, seconds)
+    return FrameResult(frame, tuple(detection(name) for name in classes), 1.0, "fake")

@@ -53,3 +53,15 @@ class ProviderUnavailable(AiscError):
 
 class StorageDamaged(AiscError):
     code = "storage_damaged"
+
+
+class FaceMaskingUnavailable(AiscError):
+    code = "face_masking_unavailable"
+
+
+class MemoryBusy(AiscError):
+    code = "memory_busy"
+
+
+class MemoryDisabled(AiscError):
+    code = "memory_disabled"
