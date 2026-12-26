@@ -3,9 +3,11 @@
 import logging
 import queue
 import threading
+import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from ai_studio_cam.domain.errors import (
@@ -13,6 +15,7 @@ from ai_studio_cam.domain.errors import (
     FaceMaskingUnavailable,
     MemoryBusy,
     MemoryDisabled,
+    StorageUnavailable,
 )
 from ai_studio_cam.domain.events import EventSelector
 from ai_studio_cam.domain.ports import FaceMasker
@@ -23,8 +26,10 @@ from ai_studio_cam.domain.types import (
     FrameResult,
     Image,
     MemoryEvent,
+    Sighting,
 )
 from ai_studio_cam.runtime.component import Component, error_code
+from ai_studio_cam.runtime.sightings import SightingTracker
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +54,16 @@ class Repository(Protocol):
         detector_id: str,
         detections: Sequence[Detection],
     ) -> MemoryEvent: ...
+    def save_sightings(self, sightings: Sequence[Sighting]) -> None: ...
+    def delete_event(self, event_id: str) -> None: ...
+    def delete_all(self) -> None: ...
+    def apply_retention(self, now: datetime, *, max_age: timedelta, max_bytes: int) -> int: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Retention:
+    max_age: timedelta
+    max_bytes: int
 
 
 class MemoryWorker(Component):
@@ -60,6 +75,9 @@ class MemoryWorker(Component):
         *,
         enabled: bool = True,
         masking: bool = True,
+        retention: Retention | None = None,
+        retention_every_s: float = 3600,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
         maxsize: int = 32,
     ) -> None:
         super().__init__("memory")
@@ -69,9 +87,17 @@ class MemoryWorker(Component):
         self._masking = masking
         self._selector = selector
         self._enabled = enabled
-        # Guards the selector, which the inference thread and snapshot() both use.
+        self._tracker = SightingTracker(self._queue_sightings)
+        self._retention = retention
+        self._retention_every_s = retention_every_s
+        self._next_retention_s: float | None = None
+        self._now = now
+        # Guards the selector and the tracker, which several threads use.
         self._lock = threading.Lock()
-        self._tasks: queue.Queue[Task | None] = queue.Queue(maxsize)
+        # Only events are limited: each holds an image. Everything else is small and rare.
+        self._tasks: queue.Queue[Task | None] = queue.Queue()
+        self._free_event_slots = threading.Semaphore(maxsize)
+        self._waiting_sightings: dict[tuple[str, datetime], Sighting] = {}
         self._thread: threading.Thread | None = None
         self._dropped_events = 0
         # Current problems by kind. Only the memory thread changes them.
@@ -87,6 +113,8 @@ class MemoryWorker(Component):
 
     def set_enabled(self, enabled: bool) -> None:
         with self._lock:
+            if self._enabled and not enabled:
+                self._tracker.close()
             self._enabled = enabled
             self._selector.reset()
 
@@ -95,11 +123,11 @@ class MemoryWorker(Component):
         with self._lock:
             if not self._enabled or self._thread is None:
                 return
+            # First, so that the sighting exists when the event is linked to it.
+            self._tracker.observe(result)
             reason = self._selector.observe(result)
             if reason is not None:
-                try:
-                    self._tasks.put_nowait(lambda: self._save_automatically(result, reason))
-                except queue.Full:
+                if not self._queue_event(lambda: self._save_automatically(result, reason)):
                     self._dropped_events += 1
                     logger.warning("too many events are waiting, so one was dropped")
 
@@ -109,14 +137,27 @@ class MemoryWorker(Component):
         with self._lock:
             if not self._enabled or self._thread is None:
                 raise MemoryDisabled("saving memories is turned off")
-            try:
-                self._tasks.put_nowait(
-                    lambda: _answer(answer, lambda: self._save(result, EventReason.MANUAL))
-                )
-            except queue.Full:
-                raise MemoryBusy("too many events are waiting to be saved") from None
+            if not self._queue_event(
+                lambda: _answer(answer, lambda: self._save(result, EventReason.MANUAL))
+            ):
+                raise MemoryBusy("too many events are waiting to be saved")
             self._selector.manual(result)
         return self._wait(answer)
+
+    def delete_event(self, event_id: str) -> None:
+        self._call(lambda: self._repository.delete_event(event_id))
+
+    def delete_all(self) -> None:
+        with self._lock:
+            # Otherwise the next write would bring back when an object was first seen.
+            self._tracker.reset()
+            self._waiting_sightings.clear()
+            self._selector.reset()
+        self._call(self._repository.delete_all)
+
+    def wait_until_saved(self) -> None:
+        """Return once everything queued so far has been handled."""
+        self._call(lambda: None)
 
     def on_start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="memory", daemon=True)
@@ -132,9 +173,10 @@ class MemoryWorker(Component):
 
     def _end_thread(self) -> None:
         with self._lock:
+            if self._thread is None:
+                return
+            self._tracker.close()
             thread, self._thread = self._thread, None
-        if thread is None:
-            return
         self._tasks.put(None)
         thread.join(ANSWER_TIMEOUT_S)
         if thread.is_alive():
@@ -142,13 +184,24 @@ class MemoryWorker(Component):
             return
         self._repository.close()
 
+    def _queue_event(self, task: Task) -> bool:
+        """Queue a task that holds an image. Return False if too many are waiting."""
+        if not self._free_event_slots.acquire(blocking=False):
+            return False
+
+        def run() -> None:
+            self._free_event_slots.release()
+            task()
+
+        self._tasks.put(run)
+        return True
+
     def _call[T](self, action: Callable[[], T]) -> T:
         """Run an action in the memory thread and return its result."""
+        if self._thread is None:
+            raise StorageUnavailable("the memory thread is not running")
         answer: Future[T] = Future()
-        try:
-            self._tasks.put(lambda: _answer(answer, action), timeout=ANSWER_TIMEOUT_S)
-        except queue.Full:
-            raise MemoryBusy("the memory thread is not responding") from None
+        self._tasks.put(lambda: _answer(answer, action))
         return self._wait(answer)
 
     @staticmethod
@@ -159,14 +212,62 @@ class MemoryWorker(Component):
             raise MemoryBusy("the memory thread is not responding") from None
 
     def _run(self) -> None:
-        while (task := self._tasks.get()) is not None:
+        while True:
+            timeout = None
+            if self._next_retention_s is not None:
+                timeout = self._next_retention_s - time.monotonic()
+                if timeout <= 0:
+                    self._apply_retention()
+                    continue
+            try:
+                task = self._tasks.get(timeout=timeout)
+            except queue.Empty:
+                continue
+            if task is None:
+                self._next_retention_s = None
+                return
             task()
 
     def _prepare(self) -> None:
         self._repository.open()
         self._repository.reconcile()
+        self._apply_retention()
         if self._masking:
             self._load_masker()
+
+    def _apply_retention(self) -> None:
+        if self._retention is None:
+            return
+        self._next_retention_s = time.monotonic() + self._retention_every_s
+        try:
+            removed = self._repository.apply_retention(
+                self._now(),
+                max_age=self._retention.max_age,
+                max_bytes=self._retention.max_bytes,
+            )
+        except Exception:
+            logger.exception("old memories could not be removed")
+        else:
+            if removed:
+                logger.info("removed %s old memories", removed)
+
+    def _queue_sightings(self, sightings: Sequence[Sighting]) -> None:
+        """Called with the lock held. Newer versions of a sighting replace waiting ones."""
+        is_queued = bool(self._waiting_sightings)
+        self._waiting_sightings.update(
+            {(seen.class_name, seen.first_seen): seen for seen in sightings}
+        )
+        if not is_queued:
+            self._tasks.put(self._save_sightings)
+
+    def _save_sightings(self) -> None:
+        with self._lock:
+            sightings = list(self._waiting_sightings.values())
+            self._waiting_sightings.clear()
+        try:
+            self._repository.save_sightings(sightings)
+        except Exception:
+            logger.exception("sightings were not saved")
 
     def _save_automatically(self, result: FrameResult, reason: EventReason) -> None:
         try:

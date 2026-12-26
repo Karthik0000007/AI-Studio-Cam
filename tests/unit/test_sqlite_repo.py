@@ -12,7 +12,7 @@ from fakes import detection
 from ai_studio_cam.adapters.snapshot_store import SnapshotStore
 from ai_studio_cam.adapters.sqlite_repo import EventRepository
 from ai_studio_cam.domain.errors import NotFound, StorageDamaged, StorageFull, StorageUnavailable
-from ai_studio_cam.domain.types import EventReason, MemoryEvent
+from ai_studio_cam.domain.types import EventReason, MemoryEvent, Sighting
 
 NOW = datetime(2027, 1, 15, 9, tzinfo=UTC)
 IMAGE = np.full((48, 64, 3), 90, np.uint8)
@@ -201,3 +201,110 @@ def test_database_of_a_newer_version_is_refused(repo: EventRepository, tmp_path:
 
     with pytest.raises(StorageUnavailable, match="newer version"):
         repo.open()
+
+
+def test_sighting_is_extended_and_keeps_its_event(repo: EventRepository) -> None:
+    repo.save_sightings([Sighting("cup", NOW, NOW, None)])
+    event = add(repo, captured_at=NOW + timedelta(seconds=1))
+    later = NOW + timedelta(seconds=5)
+
+    repo.save_sightings([Sighting("cup", NOW, later, None)])
+
+    assert repo.last_sighting("cup") == Sighting("cup", NOW, later, event.id)
+    assert repo.last_sighting("book") is None
+
+
+def test_event_is_not_linked_to_an_old_sighting(repo: EventRepository) -> None:
+    old = NOW - timedelta(days=1)
+    repo.save_sightings([Sighting("cup", old, old, None)])
+
+    add(repo)
+
+    assert repo.last_sighting("cup") == Sighting("cup", old, old, None)
+
+
+def test_deleting_an_event_keeps_the_sighting(repo: EventRepository) -> None:
+    repo.save_sightings([Sighting("cup", NOW, NOW, None)])
+    repo.delete_event(add(repo).id)
+
+    assert repo.last_sighting("cup") == Sighting("cup", NOW, NOW, None)
+
+
+def test_sighting_from_three_days_and_500_events_ago_is_found(repo: EventRepository) -> None:
+    seen = NOW - timedelta(days=3)
+    repo.save_sightings([Sighting("cell phone", seen, seen, None)])
+    for number in range(500):
+        add(repo, captured_at=seen + timedelta(minutes=number + 1), detections=())
+
+    found = repo.last_sighting("cell phone")
+
+    assert found is not None
+    assert found.last_seen == seen
+
+
+def test_retention_removes_old_events_and_sightings(
+    repo: EventRepository, store: SnapshotStore
+) -> None:
+    day = timedelta(days=1)
+    repo.save_sightings(
+        [
+            Sighting("old", NOW - 9 * day, NOW - 8 * day, None),
+            Sighting("still here", NOW - 9 * day, NOW, None),
+        ]
+    )
+    add(repo, captured_at=NOW - 8 * day)
+    kept = add(repo, captured_at=NOW - 6 * day)
+
+    assert repo.apply_retention(NOW, max_age=7 * day, max_bytes=10**9) == 1
+
+    assert [event.id for event in repo.recent(10)] == [kept.id]
+    assert list(store.iter_paths()) == [kept.image_path]
+    assert repo.last_sighting("old") is None
+    assert repo.last_sighting("still here") is not None
+
+
+def test_retention_removes_the_oldest_events_beyond_the_size_limit(
+    repo: EventRepository, store: SnapshotStore
+) -> None:
+    events = [add(repo, captured_at=NOW + timedelta(seconds=n)) for n in range(5)]
+    size = store.size(events[0].image_path)
+
+    removed = repo.apply_retention(NOW, max_age=timedelta(days=7), max_bytes=size * 2)
+
+    assert removed == 3
+    assert [event.id for event in repo.recent(10)] == [events[4].id, events[3].id]
+    assert len(list(store.iter_paths())) == 2
+
+
+def test_delete_all_leaves_no_row_file_or_log(
+    repo: EventRepository, store: SnapshotStore, tmp_path: Path
+) -> None:
+    repo.save_sightings([Sighting("cup", NOW, NOW, None)])
+    for _ in range(3):
+        add(repo)
+
+    repo.delete_all()
+
+    assert list(store.iter_paths()) == []
+    for table in ("events", "detections", "embeddings", "sightings"):
+        assert rows(tmp_path, f"SELECT * FROM {table}") == []
+    assert (tmp_path / "memory.db-wal").stat().st_size == 0
+    assert b"cup" not in (tmp_path / "memory.db").read_bytes()
+
+
+def test_second_running_app_cannot_clean_up_files_of_the_first(
+    repo: EventRepository, store: SnapshotStore, tmp_path: Path
+) -> None:
+    repo.reconcile()
+    repo.reconcile()
+    being_saved = store.save("f" * 32, NOW, IMAGE)
+    second = EventRepository(tmp_path / "memory.db", store)
+    second.open()
+
+    with pytest.raises(StorageUnavailable, match="already running"):
+        second.reconcile()
+    assert store.exists(being_saved)
+
+    repo.close()
+    assert second.reconcile().files_removed == 1
+    second.close()

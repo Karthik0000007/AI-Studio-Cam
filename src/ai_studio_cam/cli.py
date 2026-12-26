@@ -4,11 +4,17 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from ai_studio_cam import __version__
-from ai_studio_cam.config import Paths, load_settings
+from ai_studio_cam.config import Paths, Settings, load_settings
 from ai_studio_cam.domain.errors import AiscError, ModelCorrupt, ModelMissing
-from ai_studio_cam.domain.types import ComponentState, FrameResult
+from ai_studio_cam.domain.types import ComponentState, ComponentStatus, FrameResult
+
+if TYPE_CHECKING:
+    from ai_studio_cam.adapters.model_store import ModelStore
+    from ai_studio_cam.runtime.memory_worker import MemoryWorker
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -40,7 +46,11 @@ def _parser() -> argparse.ArgumentParser:
 
     run = commands.add_parser("run", help="watch a camera or video and print what is detected")
     run.add_argument("--source", help="camera:<number> or file:<path>, default: AISC_SOURCE")
-    run.add_argument("--no-memory", action="store_true", help="do not save memories")
+    run.add_argument(
+        "--memory",
+        action=argparse.BooleanOptionalAction,
+        help="save memories or not, default: AISC_MEMORY_ENABLED",
+    )
     run.set_defaults(run=_run)
 
     cameras = commands.add_parser("cameras", help="list the cameras that deliver an image")
@@ -71,8 +81,10 @@ def _run(options: argparse.Namespace) -> int:
     from ai_studio_cam.logs import setup_logging
     from ai_studio_cam.runtime.pipeline import Pipeline
 
-    overrides = {"source": options.source} if options.source else {}
-    settings = load_settings(**overrides)
+    overrides = {"source": options.source, "memory_enabled": options.memory}
+    settings = load_settings(
+        **{key: value for key, value in overrides.items() if value is not None}
+    )
     paths = Paths.from_data_dir(settings.data_dir)
     setup_logging(paths.logs, sys.stderr)
     store = ModelStore(paths.models, load_manifest())
@@ -89,7 +101,18 @@ def _run(options: argparse.Namespace) -> int:
         settings.provider,
         detector_id=settings.detector,
     )
-    pipeline = Pipeline(source, detector, _print_result)
+    memory = _memory_worker(settings, paths, store) if settings.memory_enabled else None
+
+    def handle(result: FrameResult) -> None:
+        _print_result(result)
+        if memory is not None:
+            memory.observe(result)
+
+    if memory is not None:
+        memory.start()
+        if _print_failure(memory.status()):
+            return 1
+    pipeline = Pipeline(source, detector, handle)
     pipeline.start()
     try:
         while not pipeline.wait_finished(0.2):
@@ -99,10 +122,34 @@ def _run(options: argparse.Namespace) -> int:
         return 0
     finally:
         pipeline.stop()
-    if detector_status.state is ComponentState.FAILED:
-        print(f"Error ({detector_status.code}): {detector_status.detail}", file=sys.stderr)
-        return 1
-    return 0
+        if memory is not None:
+            memory.stop()
+    return 1 if _print_failure(detector_status) else 0
+
+
+def _memory_worker(settings: Settings, paths: Paths, models: "ModelStore") -> "MemoryWorker":
+    from ai_studio_cam.adapters import yunet
+    from ai_studio_cam.adapters.snapshot_store import SnapshotStore
+    from ai_studio_cam.adapters.sqlite_repo import EventRepository
+    from ai_studio_cam.domain.events import EventSelector
+    from ai_studio_cam.runtime.memory_worker import MemoryWorker, Retention
+
+    return MemoryWorker(
+        EventRepository(paths.db, SnapshotStore(paths.snapshots)),
+        yunet.YunetMasker(lambda: models.path("yunet")),
+        EventSelector(settings.cooldown_s),
+        masking=settings.face_masking,
+        retention=Retention(
+            timedelta(days=settings.retention_days), settings.max_storage_mb * 1024 * 1024
+        ),
+    )
+
+
+def _print_failure(status: ComponentStatus) -> bool:
+    if status.state is not ComponentState.FAILED:
+        return False
+    print(f"Error ({status.code}): {status.detail}", file=sys.stderr)
+    return True
 
 
 def _print_result(result: FrameResult) -> None:

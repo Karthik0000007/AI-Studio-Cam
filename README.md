@@ -6,13 +6,16 @@ The goal is an app that watches a camera, saves a snapshot when the scene meanin
 changes, and answers questions such as "when did I last see my phone?" in English and
 Japanese, on an ordinary laptop with no cloud service.
 
-> **Status: pre-alpha.** Detection works from the command line. Memory, search and the web
-> interface do not exist in this version yet.
+> **Status: pre-alpha.** Detection and saving memories work from the command line. Search and
+> the web interface do not exist in this version yet.
 
 ## What works today
 
 - `aisc run` detects objects in a camera or video with YOLOX on ONNX Runtime and prints one
   JSON line per result. If the camera is unplugged, it keeps trying to reconnect.
+- `aisc run --memory` also saves a snapshot when an object appears or disappears, or when the
+  scene changes, and records when each kind of object was last in view. Saving is off
+  unless you turn it on.
 - `aisc cameras` lists the cameras that deliver an image.
 - `aisc doctor` checks the data folder and the models, and suggests fixes.
 - `aisc models fetch` downloads the models and verifies their checksums. It is the only
@@ -23,7 +26,6 @@ Japanese, on an ordinary laptop with no cloud service.
 
 ## What is planned
 
-- Snapshots stored on your own computer, with faces pixelated before saving
 - Search by object, time and description, in English and Japanese
 - A local web interface
 - Optional push-to-talk voice search
@@ -47,6 +49,8 @@ uv run aisc run --source camera:0
 uv run aisc run --source file:clip.mp4
 ```
 
+Add `--memory` to save memories.
+
 Windows 11 and Ubuntu are the supported systems.
 
 `uv sync` installs the CPU version of ONNX Runtime. To use the NVIDIA GPU version instead:
@@ -56,6 +60,19 @@ uv sync --no-group cpu --extra gpu
 ```
 
 The two versions cannot be installed together, so pass the same options to `uv run`.
+
+## Your data
+
+- Memories stay on your computer, in the standard data folder for your user account.
+  `aisc doctor` checks that folder, and `AISC_DATA_DIR` changes it.
+- Faces are pixelated before a snapshot is saved. This is not perfect: small, turned or
+  covered faces can be missed.
+- If the face model is missing, images in which a person was detected are not saved.
+- Memories are deleted after 7 days, or earlier when they use more than 2 GB. Both limits
+  can be changed.
+- Snapshots are not encrypted. Use disk encryption if others can access your computer.
+- To delete everything now, stop the app and delete the `snapshots` folder and the
+  `memory.db` files in the data folder.
 
 ## Version 0.1
 

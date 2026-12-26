@@ -1,5 +1,6 @@
 import threading
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 
 import cv2
@@ -14,11 +15,13 @@ from ai_studio_cam.domain.errors import (
     MemoryBusy,
     MemoryDisabled,
     ModelMissing,
+    NotFound,
     StorageFull,
+    StorageUnavailable,
 )
 from ai_studio_cam.domain.events import EventSelector
 from ai_studio_cam.domain.types import ComponentState, EventReason
-from ai_studio_cam.runtime.memory_worker import MemoryWorker
+from ai_studio_cam.runtime.memory_worker import MemoryWorker, Retention
 
 type MakeWorker = Callable[..., MemoryWorker]
 
@@ -284,3 +287,145 @@ def test_masking_error_is_cleared_when_masking_works_again(
     worker.snapshot(frame_result(("cup",)))
 
     assert worker.status().state is ComponentState.READY
+
+
+def test_two_hours_with_one_snapshot_are_last_seen_now(
+    make: MakeWorker, repo: EventRepository
+) -> None:
+    worker = make()
+    two_hours_s = 7200
+
+    for number in range(two_hours_s // 2 + 1):
+        worker.observe(frame_result(("cell phone",), number, seconds=number * 2))
+    worker.wait_until_saved()
+
+    now = frame_result(seconds=two_hours_s).frame.captured_at
+    sighting = repo.last_sighting("cell phone")
+    assert sighting is not None
+    assert (now - sighting.last_seen).total_seconds() <= 5
+    assert repo.count() == 1
+    assert sighting.last_event_id == repo.recent(1)[0].id
+
+
+def test_no_sighting_is_written_while_memory_is_off(
+    make: MakeWorker, repo: EventRepository
+) -> None:
+    worker = make(enabled=False)
+
+    show(worker, "cup", count=100)
+    worker.wait_until_saved()
+
+    assert repo.last_sighting("cup") is None
+
+
+@pytest.mark.parametrize("action", ["turn off", "stop"])
+def test_open_sightings_are_written_at_the_end(
+    make: MakeWorker, repo: EventRepository, action: str
+) -> None:
+    worker = make()
+    show(worker, "cup", count=30)
+
+    if action == "stop":
+        worker.stop()
+        repo.open()
+    else:
+        worker.set_enabled(False)
+        worker.wait_until_saved()
+
+    sighting = repo.last_sighting("cup")
+    assert sighting is not None
+    assert sighting.last_seen == frame_result(number=30).frame.captured_at
+
+
+def test_event_can_be_deleted(make: MakeWorker, repo: EventRepository) -> None:
+    worker = make()
+    event = worker.snapshot(frame_result())
+
+    worker.delete_event(event.id)
+
+    assert repo.count() == 0
+    with pytest.raises(NotFound):
+        worker.delete_event(event.id)
+
+
+def test_delete_all_forgets_what_was_seen_before(
+    make: MakeWorker, repo: EventRepository, store: SnapshotStore
+) -> None:
+    worker = make()
+    show(worker, "cup", count=30)
+
+    worker.delete_all()
+    assert repo.count() == 0
+    assert list(store.iter_paths()) == []
+    assert repo.last_sighting("cup") is None
+    show(worker, "cup", start=31, count=10)
+    worker.wait_until_saved()
+
+    sighting = repo.last_sighting("cup")
+    assert sighting is not None
+    assert sighting.first_seen == frame_result(number=31).frame.captured_at
+
+
+def test_memories_can_be_deleted_while_saving_is_off(
+    make: MakeWorker, repo: EventRepository
+) -> None:
+    worker = make()
+    worker.snapshot(frame_result())
+    worker.set_enabled(False)
+
+    worker.delete_all()
+
+    assert repo.count() == 0
+
+
+def test_deleting_after_stop_is_an_error_and_does_not_wait(make: MakeWorker) -> None:
+    worker = make()
+    worker.stop()
+
+    with pytest.raises(StorageUnavailable):
+        worker.delete_all()
+
+
+def test_retention_runs_at_startup_and_repeatedly(make: MakeWorker, repo: EventRepository) -> None:
+    now = frame_result().frame.captured_at + timedelta(days=8)
+    repo.open()
+    result = frame_result()
+
+    def add_old_event() -> None:
+        repo.add(
+            result.frame.image,
+            captured_at=result.frame.captured_at,
+            reason=EventReason.MANUAL,
+            faces_masked=0,
+            detector_id="fake",
+            detections=(),
+        )
+
+    add_old_event()
+    make(retention=Retention(timedelta(days=7), 10**9), retention_every_s=0.05, now=lambda: now)
+    assert repo.count() == 0
+
+    add_old_event()
+    wait_until(lambda: repo.count() == 0)
+
+
+def test_sightings_do_not_use_up_the_places_for_events(
+    make: MakeWorker, repo: EventRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = Gate(repo, monkeypatch)
+    worker = make(maxsize=1)
+    show(worker, "cup", count=3)
+    assert gate.entered.wait(5)
+
+    show(worker, "cup", start=10, count=300)
+    show(worker, "cup", "book", start=310, count=5)
+    gate.open.set()
+    worker.wait_until_saved()
+
+    assert worker.dropped_events == 0
+    book = repo.last_sighting("book")
+    assert book is not None
+    assert book.last_event_id == repo.recent(1)[0].id
+    cup = repo.last_sighting("cup")
+    assert cup is not None
+    assert cup.last_seen >= frame_result(number=300).frame.captured_at

@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from ai_studio_cam.adapters.snapshot_store import SnapshotStore
@@ -24,7 +24,7 @@ from ai_studio_cam.domain.errors import (
     StorageFull,
     StorageUnavailable,
 )
-from ai_studio_cam.domain.types import BBox, Detection, EventReason, Image, MemoryEvent
+from ai_studio_cam.domain.types import BBox, Detection, EventReason, Image, MemoryEvent, Sighting
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,10 @@ MIGRATIONS = (
 )
 
 
+# A sighting is written at most every 5 s, so it can lag behind an event by that much.
+SIGHTING_LAG = timedelta(seconds=15)
+
+
 def to_text(time: datetime) -> str:
     """Use a fixed length, so that text order is time order."""
     return time.astimezone(UTC).isoformat(timespec="microseconds")
@@ -82,6 +86,7 @@ class EventRepository:
         self._local = threading.local()
         self._lock = threading.Lock()
         self._connections: list[sqlite3.Connection] = []
+        self._writer_lock: sqlite3.Connection | None = None
 
     def open(self) -> None:
         """Create or migrate the database. A damaged file is reported and left alone."""
@@ -109,6 +114,9 @@ class EventRepository:
                 connection.close()
             self._connections.clear()
             self._local = threading.local()
+            if self._writer_lock is not None:
+                self._writer_lock.close()
+                self._writer_lock = None
 
     def add(
         self,
@@ -169,8 +177,85 @@ class EventRepository:
             raise NotFound("there is no such memory")
         self._delete_file(row["image_path"])
 
+    def delete_all(self) -> None:
+        """Delete every memory and sighting, including the traces in the write-ahead log."""
+        with self._transaction() as connection:
+            connection.execute("DELETE FROM events")
+            connection.execute("DELETE FROM sightings")
+        for path in list(self._store.iter_paths()):
+            self._delete_file(path)
+        busy = self._connection().execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+        if busy:
+            logger.warning("the database log could not be emptied because it is being read")
+
+    def apply_retention(self, now: datetime, *, max_age: timedelta, max_bytes: int) -> int:
+        """Delete what is too old, then the oldest events that exceed the size limit."""
+        oldest = to_text(now - max_age)
+        with self._transaction() as connection:
+            expired = connection.execute(
+                "DELETE FROM events WHERE captured_at < ? RETURNING image_path", (oldest,)
+            ).fetchall()
+            connection.execute("DELETE FROM sightings WHERE last_seen < ?", (oldest,))
+        paths = [row["image_path"] for row in expired]
+
+        total = 0
+        excess = []
+        newest_first = self._connection().execute(
+            "SELECT image_path FROM events ORDER BY captured_at DESC, id DESC"
+        )
+        for row in newest_first.fetchall():
+            total += self._file_size(row["image_path"])
+            if total > max_bytes:
+                excess.append(row["image_path"])
+        with self._transaction() as connection:
+            connection.executemany(
+                "DELETE FROM events WHERE image_path = ?", [(path,) for path in excess]
+            )
+        for path in paths + excess:
+            self._delete_file(path)
+        return len(paths) + len(excess)
+
+    def save_sightings(self, sightings: Sequence[Sighting]) -> None:
+        """Add each sighting, or extend it if one with the same start exists."""
+        with self._transaction() as connection:
+            for seen in sightings:
+                key = (seen.class_name, to_text(seen.first_seen))
+                updated = connection.execute(
+                    "UPDATE sightings SET last_seen = ? WHERE class_name = ? AND first_seen = ?",
+                    (to_text(seen.last_seen), *key),
+                )
+                if updated.rowcount == 0:
+                    connection.execute(
+                        "INSERT INTO sightings (class_name, first_seen, last_seen, last_event_id)"
+                        " VALUES (?, ?, ?, ?)",
+                        (*key, to_text(seen.last_seen), seen.last_event_id),
+                    )
+
+    def last_sighting(self, class_name: str) -> Sighting | None:
+        row = (
+            self._connection()
+            .execute(
+                "SELECT * FROM sightings WHERE class_name = ? ORDER BY last_seen DESC LIMIT 1",
+                (class_name,),
+            )
+            .fetchone()
+        )
+        if row is None:
+            return None
+        return Sighting(
+            row["class_name"],
+            datetime.fromisoformat(row["first_seen"]),
+            datetime.fromisoformat(row["last_seen"]),
+            row["last_event_id"],
+        )
+
     def reconcile(self) -> ReconcileResult:
-        """Repair what a killed process left behind. Run this before anything is saved."""
+        """Repair what a killed process left behind. Run this before anything is saved.
+
+        This also makes the process the only one that may write. A second running app would
+        mistake a file that is just being saved for a leftover.
+        """
+        self._become_writer()
         files = set(self._store.iter_paths())
         rows = self._connection().execute("SELECT image_path FROM events").fetchall()
         known = {row["image_path"] for row in rows}
@@ -181,6 +266,23 @@ class EventRepository:
         for path in files - known:
             self._delete_file(path)
         return ReconcileResult(len(files - known), len(known - files))
+
+    def _become_writer(self) -> None:
+        if self._writer_lock is not None:
+            return
+        # A lock held by SQLite works on every system and ends with the process.
+        lock = sqlite3.connect(
+            self._path.with_suffix(".lock"),
+            timeout=0,
+            isolation_level=None,
+            check_same_thread=False,
+        )
+        try:
+            lock.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as error:
+            lock.close()
+            raise StorageUnavailable("AI Studio Cam is already running") from error
+        self._writer_lock = lock
 
     def _insert(self, connection: sqlite3.Connection, event: MemoryEvent) -> None:
         connection.execute(
@@ -199,6 +301,20 @@ class EventRepository:
         connection.executemany(
             "INSERT INTO detections VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             [_detection_row(event.id, found) for found in event.detections],
+        )
+        # Link the event to the sightings that were open when it was captured.
+        connection.executemany(
+            "UPDATE sightings SET last_event_id = ?"
+            " WHERE class_name = ? AND first_seen <= ? AND last_seen >= ?",
+            [
+                (
+                    event.id,
+                    name,
+                    to_text(event.captured_at),
+                    to_text(event.captured_at - SIGHTING_LAG),
+                )
+                for name in {found.class_name for found in event.detections}
+            ],
         )
         if self._encoder_id is not None:
             connection.execute(
@@ -229,6 +345,12 @@ class EventRepository:
                 for d in found.fetchall()
             ),
         )
+
+    def _file_size(self, path: str) -> int:
+        try:
+            return self._store.size(path)
+        except NotFound:
+            return 0
 
     def _delete_file(self, path: str) -> None:
         """Delete a file that no row refers to. If that fails, ``reconcile`` tries again."""

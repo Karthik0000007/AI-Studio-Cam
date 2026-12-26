@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `ai_studio_cam` package with an `aisc --version` command
 - `scripts/check.py`, which runs linting, format check, type check and tests
 - Locked dependencies in `uv.lock`
+- `aisc models` to download models and verify their checksums
+- `aisc doctor` to check every component and suggest fixes
+- `aisc cameras` and `aisc run`, with YOLOX detection and automatic camera recovery
+- Visual memory with `aisc run --memory`: event-driven snapshots, pixelated faces, last-seen
+  times, retention limits and recovery after a crash
 
 ### Changed
 - The project is being rebuilt as version 2.0 for Python 3.12 and 3.13, using uv
