@@ -33,3 +33,7 @@ class StorageFull(AiscError):
 
 class NotFound(AiscError):
     code = "not_found"
+
+
+class InvalidSetting(AiscError):
+    code = "invalid_setting"
