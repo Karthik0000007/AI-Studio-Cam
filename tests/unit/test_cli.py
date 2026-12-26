@@ -2,7 +2,9 @@ from pathlib import Path
 
 import pytest
 
+from ai_studio_cam.adapters import camera
 from ai_studio_cam.cli import main
+from ai_studio_cam.domain.types import SourceInfo
 
 
 @pytest.fixture(autouse=True)
@@ -66,3 +68,16 @@ def test_doctor_reports_an_unusable_data_folder(
     output = capsys.readouterr().out
     assert "storage_unavailable" in output
     assert "AISC_DATA_DIR" in output
+
+
+def test_cameras_lists_what_was_found(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(camera, "list_cameras", lambda: [SourceInfo("camera:1", 640, 480, 30.0)])
+    assert main(["cameras"]) == 0
+    assert "camera:1" in (output := capsys.readouterr().out)
+    assert "640x480" in output
+
+    monkeypatch.setattr(camera, "list_cameras", lambda: [])
+    assert main(["cameras"]) == 1
+    assert "No camera" in capsys.readouterr().out

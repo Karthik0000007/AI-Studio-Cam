@@ -35,6 +35,9 @@ def _parser() -> argparse.ArgumentParser:
     doctor = commands.add_parser("doctor", help="check every component and suggest fixes")
     doctor.set_defaults(run=_doctor)
 
+    cameras = commands.add_parser("cameras", help="list the cameras that deliver an image")
+    cameras.set_defaults(run=_cameras)
+
     models = commands.add_parser("models", help="list or download the AI models")
     actions = models.add_subparsers(dest="action", required=True, metavar="ACTION")
     listing = actions.add_parser("list", help="show which models are installed")
@@ -51,6 +54,17 @@ def _doctor(options: argparse.Namespace) -> int:
     text, healthy = report(diagnose(load_settings()))
     print(text)
     return 0 if healthy else 1
+
+
+def _cameras(options: argparse.Namespace) -> int:
+    from ai_studio_cam.adapters import camera
+
+    found = camera.list_cameras()
+    for info in found:
+        print(f"{info.name:<12} {info.width}x{info.height}")
+    if not found:
+        print("No camera delivered an image. Is another app using it?")
+    return 0 if found else 1
 
 
 def _models_list(options: argparse.Namespace) -> int:
