@@ -308,3 +308,51 @@ def test_second_running_app_cannot_clean_up_files_of_the_first(
     repo.close()
     assert second.reconcile().files_removed == 1
     second.close()
+
+
+def test_missing_rows_in_a_damaged_file_do_not_delete_pictures(
+    repo: EventRepository, store: SnapshotStore, tmp_path: Path
+) -> None:
+    """An index that disagrees with its table reads without an error, but rows are lost."""
+    add(repo)
+    repo.close()
+    connection = sqlite3.connect(tmp_path / "memory.db", isolation_level=None)
+    connection.execute("PRAGMA writable_schema = ON")
+    connection.execute("CREATE TABLE empty_table (x)")
+    connection.execute("CREATE INDEX empty_index ON empty_table (x)")
+    # The second index of the table is the one on image_path.
+    changed = connection.execute(
+        "UPDATE sqlite_schema SET rootpage ="
+        " (SELECT rootpage FROM sqlite_schema WHERE name = 'empty_index')"
+        " WHERE name = 'sqlite_autoindex_events_2'"
+    )
+    assert changed.rowcount == 1
+    connection.execute("DELETE FROM sqlite_schema WHERE tbl_name = 'empty_table'")
+    connection.close()
+    pictures = list(store.iter_paths())
+    repo.open()
+    assert repo.storage_bytes() == 0, "this damage does not hide the rows"
+
+    with pytest.raises(StorageDamaged):
+        repo.reconcile()
+
+    assert list(store.iter_paths()) == pictures
+
+
+def test_a_connection_that_could_not_be_set_up_is_not_used_later(
+    tmp_path: Path, store: SnapshotStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It would ignore foreign keys, so deleting a memory would leave its objects behind."""
+    monkeypatch.setattr("ai_studio_cam.adapters.sqlite_repo.BUSY_TIMEOUT_S", 0.05)
+    other = sqlite3.connect(tmp_path / "memory.db", isolation_level=None)
+    other.execute("BEGIN EXCLUSIVE")
+    repo = EventRepository(tmp_path / "memory.db", store)
+    with pytest.raises(StorageUnavailable):
+        repo.open()
+    other.close()
+
+    repo.open()
+    repo.delete_event(add(repo).id)
+
+    assert rows(tmp_path, "SELECT count(*) FROM detections") == [(0,)]
+    repo.close()

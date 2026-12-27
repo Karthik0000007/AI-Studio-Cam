@@ -92,7 +92,7 @@ packages = ["src/ai_studio_cam"]
 only-include = ["src", "models/manifest.toml"]
 
 [tool.pytest.ini_options]
-pythonpath = ["scripts"]
+pythonpath = ["scripts", "tests/unit"]
 testpaths = ["tests"]
 addopts = ["--strict-config", "--strict-markers", "-m", "not model"]
 markers = ["model: needs the real models, run with: pytest -m model"]

@@ -70,6 +70,9 @@ MIGRATIONS = (
 )
 
 
+# How long to wait for another program that uses the database, such as a backup.
+BUSY_TIMEOUT_S = 5.0
+
 # A sighting is written at most every 5 s, so it can lag behind an event by that much.
 SIGHTING_LAG = timedelta(seconds=15)
 
@@ -111,6 +114,23 @@ def _sighting(row: sqlite3.Row) -> Sighting:
     )
 
 
+@contextmanager
+def _storage_errors(path: Path) -> Iterator[None]:
+    """Report problems of the database with the errors that the rest of the app knows."""
+    try:
+        yield
+    except sqlite3.DatabaseError as error:
+        # The lowest byte is the kind of error. The others only add details.
+        kind = getattr(error, "sqlite_errorcode", 0) & 0xFF
+        if kind == sqlite3.SQLITE_FULL:
+            raise StorageFull("the disk is full") from error
+        if kind in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            raise StorageDamaged(f"{path} is damaged: {error}") from error
+        if isinstance(error, sqlite3.OperationalError):
+            raise StorageUnavailable(f"cannot use {path}: {error}") from error
+        raise
+
+
 @dataclass(frozen=True, slots=True)
 class ReconcileResult:
     files_removed: int
@@ -132,7 +152,7 @@ class EventRepository:
         """Create or migrate the database. A damaged file is reported and left alone."""
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            version = self._connection().execute("PRAGMA user_version").fetchone()[0]
+            version = self._rows("PRAGMA user_version")[0][0]
             if version > len(MIGRATIONS):
                 raise StorageUnavailable(f"{self._path} was created by a newer version of the app")
             for number, statements in enumerate(MIGRATIONS[version:], version + 1):
@@ -140,10 +160,6 @@ class EventRepository:
                     for statement in statements:
                         connection.execute(statement)
                     connection.execute(f"PRAGMA user_version = {number}")
-        except sqlite3.OperationalError as error:
-            raise StorageUnavailable(f"cannot open {self._path}: {error}") from error
-        except sqlite3.DatabaseError as error:
-            raise StorageDamaged(f"{self._path} is damaged: {error}") from error
         except OSError as error:
             raise StorageUnavailable(f"cannot open {self._path}: {error}") from error
 
@@ -191,9 +207,7 @@ class EventRepository:
         return event
 
     def get(self, event_id: str) -> MemoryEvent:
-        row = (
-            self._connection().execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
-        )
+        row = self._row("SELECT * FROM events WHERE id = ?", (event_id,))
         if row is None:
             raise NotFound("there is no such memory")
         return self._event(row)
@@ -214,27 +228,27 @@ class EventRepository:
     ) -> list[Candidate]:
         """Return the events that show all the objects, newest first. ``end`` is exclusive."""
         condition, values = _filters(objects, start, end)
-        rows = self._connection().execute(
+        rows = self._rows(
             "SELECT events.id, embeddings.id AS embedding_id FROM events"
             " LEFT JOIN embeddings ON event_id = events.id"
             " AND encoder_id = ? AND status = 'ready'"
             f" WHERE {condition} ORDER BY captured_at DESC, events.id DESC",
             (self._encoder_id, *values),
         )
-        return [Candidate(row["id"], row["embedding_id"]) for row in rows.fetchall()]
+        return [Candidate(row["id"], row["embedding_id"]) for row in rows]
 
     def object_counts(
         self, start: datetime | None = None, end: datetime | None = None
     ) -> dict[str, int]:
         """Return in how many events each object was detected, the most frequent first."""
         condition, values = _filters((), start, end)
-        rows = self._connection().execute(
+        rows = self._rows(
             "SELECT class_name, count(DISTINCT event_id) AS number FROM detections"
             f" JOIN events ON events.id = event_id WHERE {condition}"
             " GROUP BY class_name ORDER BY number DESC, class_name",
             values,
         )
-        return {row["class_name"]: row["number"] for row in rows.fetchall()}
+        return {row["class_name"]: row["number"] for row in rows}
 
     def recent(self, limit: int) -> list[MemoryEvent]:
         """Return the newest events first."""
@@ -257,23 +271,23 @@ class EventRepository:
         if before is not None:
             condition += " AND (captured_at, id) < (?, ?)"
             values += [to_text(before[0]), before[1]]
-        rows = self._connection().execute(
+        rows = self._rows(
             f"SELECT * FROM events WHERE {condition} ORDER BY captured_at DESC, id DESC LIMIT ?",
             (*values, limit),
         )
-        return [self._event(row) for row in rows.fetchall()]
+        return [self._event(row) for row in rows]
 
     def storage_bytes(self) -> int:
         """Return the size of the pictures, which use nearly all of the space."""
-        rows = self._connection().execute("SELECT image_path FROM events").fetchall()
+        rows = self._rows("SELECT image_path FROM events")
         return sum(self._file_size(row["image_path"]) for row in rows)
 
     def sightings(self) -> list[Sighting]:
-        rows = self._connection().execute("SELECT * FROM sightings ORDER BY last_seen DESC")
-        return [_sighting(row) for row in rows.fetchall()]
+        rows = self._rows("SELECT * FROM sightings ORDER BY last_seen DESC")
+        return [_sighting(row) for row in rows]
 
     def count(self) -> int:
-        return int(self._connection().execute("SELECT count(*) FROM events").fetchone()[0])
+        return int(self._rows("SELECT count(*) FROM events")[0][0])
 
     def delete_event(self, event_id: str) -> None:
         with self._transaction() as connection:
@@ -291,7 +305,7 @@ class EventRepository:
             connection.execute("DELETE FROM sightings")
         for path in list(self._store.iter_paths()):
             self._delete_file(path)
-        busy = self._connection().execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+        busy = self._rows("PRAGMA wal_checkpoint(TRUNCATE)")[0][0]
         if busy:
             logger.warning("the database log could not be emptied because it is being read")
 
@@ -307,10 +321,10 @@ class EventRepository:
 
         total = 0
         excess = []
-        newest_first = self._connection().execute(
+        newest_first = self._rows(
             "SELECT image_path FROM events ORDER BY captured_at DESC, id DESC"
         )
-        for row in newest_first.fetchall():
+        for row in newest_first:
             total += self._file_size(row["image_path"])
             if total > max_bytes:
                 excess.append(row["image_path"])
@@ -342,22 +356,16 @@ class EventRepository:
         self, class_name: str, start: datetime | None = None, end: datetime | None = None
     ) -> Sighting | None:
         """Return the latest one, or the latest that overlaps the time range."""
-        row = (
-            self._connection()
-            .execute(
-                "SELECT * FROM sightings WHERE class_name = ?1"
-                " AND (?2 IS NULL OR last_seen >= ?2) AND (?3 IS NULL OR first_seen < ?3)"
-                " ORDER BY last_seen DESC LIMIT 1",
-                (class_name, start and to_text(start), end and to_text(end)),
-            )
-            .fetchone()
+        row = self._row(
+            "SELECT * FROM sightings WHERE class_name = ?1"
+            " AND (?2 IS NULL OR last_seen >= ?2) AND (?3 IS NULL OR first_seen < ?3)"
+            " ORDER BY last_seen DESC LIMIT 1",
+            (class_name, start and to_text(start), end and to_text(end)),
         )
-        if row is None:
-            return None
-        return _sighting(row)
+        return None if row is None else _sighting(row)
 
     def saved_settings(self) -> dict[str, Any]:
-        rows = self._connection().execute("SELECT key, value FROM settings").fetchall()
+        rows = self._rows("SELECT key, value FROM settings")
         return {row["key"]: json.loads(row["value"]) for row in rows}
 
     def save_settings(self, settings: Mapping[str, Any]) -> None:
@@ -380,39 +388,31 @@ class EventRepository:
             )
 
     def ready_embeddings(self) -> tuple[list[int], Vector]:
-        rows = (
-            self._connection()
-            .execute(
-                "SELECT id, vector FROM embeddings"
-                " WHERE encoder_id = ? AND status = 'ready' ORDER BY id",
-                (self._encoder_id,),
-            )
-            .fetchall()
+        rows = self._rows(
+            "SELECT id, vector FROM embeddings"
+            " WHERE encoder_id = ? AND status = 'ready' ORDER BY id",
+            (self._encoder_id,),
         )
+        if not rows:
+            return [], np.empty((0, 0), np.float32)
         vectors = np.frombuffer(b"".join(row["vector"] for row in rows), "<f4")
-        return [row["id"] for row in rows], vectors.reshape(len(rows), -1) if rows else (
-            np.empty((0, 0), np.float32)
-        )
+        return [row["id"] for row in rows], vectors.reshape(len(rows), -1)
 
     def ready_embedding_ids(self) -> set[int]:
-        rows = self._connection().execute(
+        rows = self._rows(
             "SELECT id FROM embeddings WHERE encoder_id = ? AND status = 'ready'",
             (self._encoder_id,),
         )
-        return {row["id"] for row in rows.fetchall()}
+        return {row["id"] for row in rows}
 
     def next_pending_embedding(self) -> PendingEmbedding | None:
         """Return the newest one that has failed least often."""
-        row = (
-            self._connection()
-            .execute(
-                "SELECT embeddings.id, image_path FROM embeddings"
-                " JOIN events ON events.id = event_id"
-                " WHERE encoder_id = ? AND status = 'pending'"
-                " ORDER BY attempts, embeddings.id DESC LIMIT 1",
-                (self._encoder_id,),
-            )
-            .fetchone()
+        row = self._row(
+            "SELECT embeddings.id, image_path FROM embeddings"
+            " JOIN events ON events.id = event_id"
+            " WHERE encoder_id = ? AND status = 'pending'"
+            " ORDER BY attempts, embeddings.id DESC LIMIT 1",
+            (self._encoder_id,),
         )
         return None if row is None else PendingEmbedding(row["id"], row["image_path"])
 
@@ -442,8 +442,12 @@ class EventRepository:
         mistake a file that is just being saved for a leftover.
         """
         self._become_writer()
+        # Rows can be missing in a damaged file, and then the pictures would be deleted too.
+        problem = self._rows("PRAGMA integrity_check(1)")[0][0]
+        if problem != "ok":
+            raise StorageDamaged(f"{self._path} is damaged: {problem}")
         files = set(self._store.iter_paths())
-        rows = self._connection().execute("SELECT image_path FROM events").fetchall()
+        rows = self._rows("SELECT image_path FROM events")
         known = {row["image_path"] for row in rows}
         with self._transaction() as connection:
             connection.executemany(
@@ -509,7 +513,7 @@ class EventRepository:
             )
 
     def _event(self, row: sqlite3.Row) -> MemoryEvent:
-        found = self._connection().execute(
+        found = self._rows(
             "SELECT * FROM detections WHERE event_id = ? ORDER BY rowid", (row["id"],)
         )
         return MemoryEvent(
@@ -528,7 +532,7 @@ class EventRepository:
                     d["confidence"],
                     BBox(d["x1"], d["y1"], d["x2"], d["y2"]),
                 )
-                for d in found.fetchall()
+                for d in found
             ),
         )
 
@@ -547,23 +551,32 @@ class EventRepository:
         except AiscError as error:
             logger.warning("a snapshot file is still on disk until the next start: %s", error)
 
+    def _rows(self, sql: str, values: Sequence[Any] = ()) -> list[sqlite3.Row]:
+        with _storage_errors(self._path):
+            return self._connection().execute(sql, values).fetchall()
+
+    def _row(self, sql: str, values: Sequence[Any] = ()) -> sqlite3.Row | None:
+        """Return the first one. The query should not find many."""
+        rows = self._rows(sql, values)
+        return rows[0] if rows else None
+
     def _connection(self) -> sqlite3.Connection:
         connection: sqlite3.Connection | None = getattr(self._local, "connection", None)
         if connection is None:
             # close() may run in another thread, so SQLite must not check the thread.
             connection = sqlite3.connect(
-                self._path, timeout=5, isolation_level=None, check_same_thread=False
+                self._path, timeout=BUSY_TIMEOUT_S, isolation_level=None, check_same_thread=False
             )
+            try:
+                connection.row_factory = sqlite3.Row
+                for pragma in ("journal_mode=WAL", "foreign_keys=ON", "secure_delete=ON"):
+                    connection.execute(f"PRAGMA {pragma}")
+            except BaseException:
+                # Never keep a connection that would ignore foreign keys, for example.
+                connection.close()
+                raise
             self._keep(connection)
             self._local.connection = connection
-            connection.row_factory = sqlite3.Row
-            for pragma in (
-                "busy_timeout=5000",
-                "journal_mode=WAL",
-                "foreign_keys=ON",
-                "secure_delete=ON",
-            ):
-                connection.execute(f"PRAGMA {pragma}")
         return connection
 
     @property
@@ -582,17 +595,13 @@ class EventRepository:
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
-        connection = self._connection()
-        connection.execute("BEGIN IMMEDIATE")
-        try:
-            yield connection
-            connection.execute("COMMIT")
-        except BaseException as error:
-            if connection.in_transaction:
-                connection.execute("ROLLBACK")
-            if (
-                isinstance(error, sqlite3.OperationalError)
-                and error.sqlite_errorcode == sqlite3.SQLITE_FULL
-            ):
-                raise StorageFull("the disk is full") from error
-            raise
+        with _storage_errors(self._path):
+            connection = self._connection()
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                yield connection
+                connection.execute("COMMIT")
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise

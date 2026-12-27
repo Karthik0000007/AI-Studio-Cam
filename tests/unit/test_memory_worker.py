@@ -16,6 +16,7 @@ from ai_studio_cam.domain.errors import (
     MemoryDisabled,
     ModelMissing,
     NotFound,
+    StorageDamaged,
     StorageFull,
     StorageUnavailable,
 )
@@ -270,7 +271,8 @@ def test_damaged_database_fails_without_stopping_anything_else(
     assert worker.status().state is ComponentState.FAILED
     assert worker.status().code == "storage_damaged"
     show(worker, "cup")
-    with pytest.raises(MemoryDisabled):
+    # Not "saving is turned off", which would send the user to the wrong setting.
+    with pytest.raises(StorageDamaged):
         worker.snapshot(frame_result())
     assert threading.active_count() == before
 

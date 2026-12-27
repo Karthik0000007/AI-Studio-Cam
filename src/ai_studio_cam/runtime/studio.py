@@ -111,7 +111,7 @@ class Studio:
             # Before the worker starts, because it deletes what the preferences call old.
             self._settings = load_preferences(self.repository, self._settings)
         except AiscError as error:
-            self.memory.set_status(ComponentState.FAILED, error.code, str(error))
+            self.memory.fail(error)
             return
         self._apply(self._settings)
         self.memory.start()

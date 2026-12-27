@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a local API that refuses requests from other websites
 - A measured comparison of search models in `docs/EVALUATION.md`
 
+### Fixed
+- A partly damaged database no longer stops the app from starting. The file and the pictures are
+  kept, and the app says what is wrong
+
 ### Changed
 - The project is being rebuilt as version 2.0 for Python 3.12 and 3.13, using uv
 - Hatchling replaces the broken build configuration

@@ -3,7 +3,6 @@
 import asyncio
 import base64
 import binascii
-import sqlite3
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated
@@ -236,7 +235,7 @@ def get_settings(studio: StudioDep) -> SettingsInfo:
             memories=studio.repository.count(),
             bytes=studio.repository.storage_bytes(),
         )
-    except (AiscError, sqlite3.Error):
+    except AiscError:
         storage = None
     preferences = Preferences.model_validate(studio.settings, from_attributes=True)
     return SettingsInfo(preferences=preferences, storage=storage)

@@ -107,6 +107,8 @@ class MemoryWorker(Component):
         self._dropped_events = 0
         # Current problems by kind. Only the memory thread changes them.
         self._problems: dict[str, AiscError] = {}
+        # Why there is no memory thread, so that every request can say it.
+        self._failure: AiscError | None = None
 
     @property
     def dropped_events(self) -> int:
@@ -163,6 +165,8 @@ class MemoryWorker(Component):
         """Save this result now and wait for it. Raises if that is not possible."""
         answer: Future[MemoryEvent] = Future()
         with self._lock:
+            if self._failure is not None:
+                raise self._failure
             if not self._enabled or self._thread is None:
                 raise MemoryDisabled("saving memories is turned off")
             if not self._queue_event(
@@ -192,6 +196,11 @@ class MemoryWorker(Component):
 
         self._call(delete)
 
+    def fail(self, error: AiscError) -> None:
+        """Do not start, because the memories cannot be opened."""
+        self._failure = error
+        self.set_status(ComponentState.FAILED, error.code, str(error))
+
     def wait_until_saved(self) -> None:
         """Return once everything queued so far has been handled."""
         self._call(lambda: None)
@@ -201,7 +210,8 @@ class MemoryWorker(Component):
         self._thread.start()
         try:
             self._call(self._prepare)
-        except Exception:
+        except Exception as error:
+            self._failure = error if isinstance(error, AiscError) else None
             self._end_thread()
             raise
 
@@ -238,7 +248,7 @@ class MemoryWorker(Component):
     def _call[T](self, action: Callable[[], T]) -> T:
         """Run an action in the memory thread and return its result."""
         if self._thread is None:
-            raise StorageUnavailable("the memory thread is not running")
+            raise self._failure or StorageUnavailable("the memory thread is not running")
         answer: Future[T] = Future()
         self._tasks.put(lambda: _answer(answer, action))
         return self._wait(answer)

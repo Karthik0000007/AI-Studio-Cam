@@ -13,6 +13,7 @@ from ai_studio_cam.adapters.sqlite_repo import EventRepository
 from ai_studio_cam.api.app import create_app
 from ai_studio_cam.config import Settings
 from ai_studio_cam.domain.events import EventSelector
+from ai_studio_cam.domain.ports import Detector, EmbeddingEncoder, FrameSource
 from ai_studio_cam.domain.types import ComponentState
 from ai_studio_cam.runtime.embedding import Embedder
 from ai_studio_cam.runtime.memory_worker import MemoryWorker
@@ -25,11 +26,20 @@ LIVE = f"ws://127.0.0.1:{PORT}/api/v1/live"
 
 
 class Kit:
-    def __init__(self, folder: Path, *, memory_enabled: bool = True) -> None:
-        self.source = FakeSource(interval_s=0.005)
-        self.detector = FakeDetector()
+    def __init__(
+        self,
+        folder: Path,
+        *,
+        memory_enabled: bool = True,
+        source: FrameSource | None = None,
+        detector: Detector | None = None,
+        encoder: EmbeddingEncoder | None = None,
+    ) -> None:
+        self.fake_source = FakeSource(interval_s=0.005)
+        self.source = source or self.fake_source
+        self.detector = detector or FakeDetector()
         self.masker = FakeMasker()
-        self.encoder = FakeEncoder()
+        self.encoder = encoder or FakeEncoder()
         self.settings = Settings(data_dir=folder, memory_enabled=memory_enabled, timezone="UTC")
         store = SnapshotStore(folder / "snapshots")
         self.repo = EventRepository(folder / "memory.db", store, encoder_id="fake")
