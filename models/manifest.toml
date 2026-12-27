@@ -15,3 +15,20 @@ license = "Apache-2.0"
 url = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
 sha256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 license = "MIT"
+
+# Search by meaning. The files come from one pinned commit of the repository.
+[siglip2_vision]
+url = "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_int8.onnx"
+sha256 = "0dd31785a2713f1113ef2272472165c69d580473dae38d7b47568ac587795e70"
+license = "Apache-2.0"
+
+[siglip2_text]
+url = "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/text_model_int8.onnx"
+sha256 = "3a0603d3a00c05a80a6ded4743c16aaac7b1e62cdcc7e362e7ce418659b96400"
+license = "Apache-2.0"
+
+[siglip2_tokenizer]
+url = "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/tokenizer.model"
+sha256 = "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2"
+license = "Apache-2.0"
+suffix = ".model"

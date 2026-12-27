@@ -22,6 +22,7 @@ class ModelSpec:
     url: str
     sha256: str
     license: str
+    suffix: str = ".onnx"
 
 
 def load_manifest() -> dict[str, ModelSpec]:
@@ -82,7 +83,7 @@ class ModelStore:
             partial.unlink(missing_ok=True)
 
     def _file(self, model_id: str) -> Path:
-        return self._folder / f"{model_id}.onnx"
+        return self._folder / f"{model_id}{self.spec(model_id).suffix}"
 
     @staticmethod
     def _download(url: str, write: Callable[[bytes], int]) -> str:

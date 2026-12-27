@@ -25,6 +25,7 @@ dependencies = [
     "opencv-python-headless>=5.1,<6",
     "platformdirs>=4.3,<5",
     "pydantic-settings>=2.7,<3",
+    "sentencepiece>=0.2.1,<0.3",
     "tzdata>=2025.1,<2028",
 ]
 
@@ -75,7 +76,7 @@ filterwarnings = ["error"]
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
-module = ["onnxruntime.*"]
+module = ["onnxruntime.*", "sentencepiece.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

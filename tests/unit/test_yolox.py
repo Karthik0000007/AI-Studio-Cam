@@ -6,12 +6,12 @@ import pytest
 
 from ai_studio_cam.adapters.model_store import ModelStore
 from ai_studio_cam.adapters.yolox import (
-    COCO_CLASSES,
     YoloxDetector,
     choose_providers,
     decode,
     letterbox,
 )
+from ai_studio_cam.domain.classes import COCO_CLASSES
 from ai_studio_cam.domain.errors import ModelCorrupt, ModelMissing, ProviderUnavailable
 from ai_studio_cam.domain.types import BBox
 

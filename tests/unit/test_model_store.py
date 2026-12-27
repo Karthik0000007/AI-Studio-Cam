@@ -122,7 +122,14 @@ def test_unknown_model_is_not_found(tmp_path: Path) -> None:
 def test_manifest_lists_the_planned_models() -> None:
     manifest = load_manifest()
 
-    assert set(manifest) == {"yolox_s", "yolox_tiny", "yunet"}
+    assert set(manifest) == {
+        "yolox_s",
+        "yolox_tiny",
+        "yunet",
+        "siglip2_vision",
+        "siglip2_text",
+        "siglip2_tokenizer",
+    }
     for spec in manifest.values():
         assert spec.url.startswith("https://")
         assert len(spec.sha256) == 64

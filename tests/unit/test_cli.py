@@ -22,6 +22,9 @@ def test_models_list_shows_what_is_missing(capsys: pytest.CaptureFixture[str]) -
         ["yolox_s", "missing", "Apache-2.0"],
         ["yolox_tiny", "missing", "Apache-2.0"],
         ["yunet", "missing", "MIT"],
+        ["siglip2_vision", "missing", "Apache-2.0"],
+        ["siglip2_text", "missing", "Apache-2.0"],
+        ["siglip2_tokenizer", "missing", "Apache-2.0"],
     ]
 
 

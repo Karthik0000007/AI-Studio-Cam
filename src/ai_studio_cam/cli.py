@@ -195,7 +195,7 @@ def _models_list(options: argparse.Namespace) -> int:
             state = "missing"
         except ModelCorrupt:
             state = "corrupt"
-        print(f"{spec.id:<12} {state:<10} {spec.license}")
+        print(f"{spec.id:<18} {state:<10} {spec.license}")
     return 0
 
 
