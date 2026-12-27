@@ -78,7 +78,7 @@ class Embedder:
         """Do one piece of work. Return the seconds until the next one, or None if done."""
         state = self._status.get().state
         if state is ComponentState.STARTING:
-            self._load()
+            self.load()
             return 0
         if state is not ComponentState.READY:
             return None
@@ -89,7 +89,8 @@ class Embedder:
             logger.exception("an embedding was not saved")
             return STORAGE_PAUSE_S
 
-    def _load(self) -> None:
+    def load(self) -> None:
+        """Load the model, or end as ``failed``. This never raises."""
         try:
             self._encoder.load()
         except Exception as error:

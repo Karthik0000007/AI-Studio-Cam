@@ -119,6 +119,15 @@ class Sighting:
 
 
 @dataclass(frozen=True, slots=True)
+class Candidate:
+    """A memory that passes the filters of a search."""
+
+    event_id: str
+    embedding_id: int | None
+    """None while there is no vector for it."""
+
+
+@dataclass(frozen=True, slots=True)
 class PendingEmbedding:
     """A memory that still needs a vector."""
 

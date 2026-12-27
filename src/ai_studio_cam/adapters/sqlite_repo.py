@@ -11,7 +11,7 @@ import sqlite3
 import threading
 import uuid
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -29,6 +29,7 @@ from ai_studio_cam.domain.errors import (
 from ai_studio_cam.domain.ports import Vector
 from ai_studio_cam.domain.types import (
     BBox,
+    Candidate,
     Detection,
     EventReason,
     Image,
@@ -74,6 +75,23 @@ SIGHTING_LAG = timedelta(seconds=15)
 def to_text(time: datetime) -> str:
     """Use a fixed length, so that text order is time order."""
     return time.astimezone(UTC).isoformat(timespec="microseconds")
+
+
+def _filters(
+    objects: Sequence[str], start: datetime | None, end: datetime | None
+) -> tuple[str, list[str]]:
+    """Return a condition on ``events`` and its values."""
+    conditions, values = ["1"], []
+    if start is not None:
+        conditions.append("captured_at >= ?")
+        values.append(to_text(start))
+    if end is not None:
+        conditions.append("captured_at < ?")
+        values.append(to_text(end))
+    for name in objects:
+        conditions.append("events.id IN (SELECT event_id FROM detections WHERE class_name = ?)")
+        values.append(name)
+    return " AND ".join(conditions), values
 
 
 def _detection_row(event_id: str, found: Detection) -> tuple[str | int | float, ...]:
@@ -169,6 +187,44 @@ class EventRepository:
             raise NotFound("there is no such memory")
         return self._event(row)
 
+    def get_many(self, event_ids: Sequence[str]) -> list[MemoryEvent]:
+        """Return the events in the given order, without those that no longer exist."""
+        events = []
+        for event_id in event_ids:
+            with suppress(NotFound):
+                events.append(self.get(event_id))
+        return events
+
+    def candidates(
+        self,
+        objects: Sequence[str] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> list[Candidate]:
+        """Return the events that show all the objects, newest first. ``end`` is exclusive."""
+        condition, values = _filters(objects, start, end)
+        rows = self._connection().execute(
+            "SELECT events.id, embeddings.id AS embedding_id FROM events"
+            " LEFT JOIN embeddings ON event_id = events.id"
+            " AND encoder_id = ? AND status = 'ready'"
+            f" WHERE {condition} ORDER BY captured_at DESC, events.id DESC",
+            (self._encoder_id, *values),
+        )
+        return [Candidate(row["id"], row["embedding_id"]) for row in rows.fetchall()]
+
+    def object_counts(
+        self, start: datetime | None = None, end: datetime | None = None
+    ) -> dict[str, int]:
+        """Return in how many events each object was detected, the most frequent first."""
+        condition, values = _filters((), start, end)
+        rows = self._connection().execute(
+            "SELECT class_name, count(DISTINCT event_id) AS number FROM detections"
+            f" JOIN events ON events.id = event_id WHERE {condition}"
+            " GROUP BY class_name ORDER BY number DESC, class_name",
+            values,
+        )
+        return {row["class_name"]: row["number"] for row in rows.fetchall()}
+
     def recent(self, limit: int) -> list[MemoryEvent]:
         """Return the newest events first."""
         rows = self._connection().execute(
@@ -242,12 +298,17 @@ class EventRepository:
                         (*key, to_text(seen.last_seen), seen.last_event_id),
                     )
 
-    def last_sighting(self, class_name: str) -> Sighting | None:
+    def last_sighting(
+        self, class_name: str, start: datetime | None = None, end: datetime | None = None
+    ) -> Sighting | None:
+        """Return the latest one, or the latest that overlaps the time range."""
         row = (
             self._connection()
             .execute(
-                "SELECT * FROM sightings WHERE class_name = ? ORDER BY last_seen DESC LIMIT 1",
-                (class_name,),
+                "SELECT * FROM sightings WHERE class_name = ?1"
+                " AND (?2 IS NULL OR last_seen >= ?2) AND (?3 IS NULL OR first_seen < ?3)"
+                " ORDER BY last_seen DESC LIMIT 1",
+                (class_name, start and to_text(start), end and to_text(end)),
             )
             .fetchone()
         )

@@ -63,6 +63,8 @@ def diagnose(settings: Settings, *, camera: bool = False) -> tuple[ComponentStat
     registry.register(ModelCheck(store, settings.detector))
     if settings.face_masking:
         registry.register(ModelCheck(store, "yunet"))
+    for name in ("siglip2_vision", "siglip2_text", "siglip2_tokenizer"):
+        registry.register(ModelCheck(store, name))
     if camera:
         registry.register(CameraCheck(settings))
     registry.start_all()

@@ -91,3 +91,4 @@ select = ["B", "E", "F", "I", "PTH", "RUF", "UP", "W"]
 # Japanese text contains full-width characters on purpose.
 "src/ai_studio_cam/search/parser.py" = ["RUF001"]
 "tests/unit/test_parser.py" = ["RUF001"]
+"tests/unit/test_search_service.py" = ["RUF001"]

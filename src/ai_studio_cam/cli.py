@@ -4,17 +4,12 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from datetime import timedelta
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime
 
 from ai_studio_cam import __version__
-from ai_studio_cam.config import Paths, Settings, load_settings
+from ai_studio_cam.config import Paths, load_settings
 from ai_studio_cam.domain.errors import AiscError, ModelCorrupt, ModelMissing
 from ai_studio_cam.domain.types import ComponentState, ComponentStatus, FrameResult
-
-if TYPE_CHECKING:
-    from ai_studio_cam.adapters.model_store import ModelStore
-    from ai_studio_cam.runtime.memory_worker import MemoryWorker
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -53,6 +48,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.set_defaults(run=_run)
 
+    search = commands.add_parser("search", help="search the saved memories")
+    search.add_argument("text", nargs="+", help="a question in English or Japanese")
+    search.add_argument("--limit", type=int, default=20, help="default: 20")
+    search.set_defaults(run=_search)
+
     cameras = commands.add_parser("cameras", help="list the cameras that deliver an image")
     cameras.set_defaults(run=_cameras)
 
@@ -75,9 +75,8 @@ def _doctor(options: argparse.Namespace) -> int:
 
 
 def _run(options: argparse.Namespace) -> int:
-    from ai_studio_cam.adapters import yolox
+    from ai_studio_cam import wiring
     from ai_studio_cam.adapters.camera import make_source
-    from ai_studio_cam.adapters.model_store import ModelStore, load_manifest
     from ai_studio_cam.logs import setup_logging
     from ai_studio_cam.runtime.pipeline import Pipeline
 
@@ -87,21 +86,17 @@ def _run(options: argparse.Namespace) -> int:
     )
     paths = Paths.from_data_dir(settings.data_dir)
     setup_logging(paths.logs, sys.stderr)
-    store = ModelStore(paths.models, load_manifest())
+    models = wiring.model_store(paths)
     source = make_source(settings.source, settings.width, settings.height)
     if settings.source.startswith("file:"):
         # A camera can come back, so it is retried. A bad file is reported at once.
         source.open()
         source.close()
-    detector = yolox.YoloxDetector(
-        lambda: store.path(settings.detector),
-        yolox.INPUT_SIZES[settings.detector],
-        settings.confidence,
-        settings.nms_iou,
-        settings.provider,
-        detector_id=settings.detector,
-    )
-    memory = _memory_worker(settings, paths, store) if settings.memory_enabled else None
+    detector = wiring.make_detector(settings, models)
+    memory = None
+    if settings.memory_enabled:
+        repository, embedder, _ = wiring.make_embedder(paths, models)
+        memory = wiring.make_memory(settings, repository, embedder, models)
 
     def handle(result: FrameResult) -> None:
         _print_result(result)
@@ -127,22 +122,43 @@ def _run(options: argparse.Namespace) -> int:
     return 1 if _print_failure(detector_status) else 0
 
 
-def _memory_worker(settings: Settings, paths: Paths, models: "ModelStore") -> "MemoryWorker":
-    from ai_studio_cam.adapters import yunet
-    from ai_studio_cam.adapters.snapshot_store import SnapshotStore
-    from ai_studio_cam.adapters.sqlite_repo import EventRepository
-    from ai_studio_cam.domain.events import EventSelector
-    from ai_studio_cam.runtime.memory_worker import MemoryWorker, Retention
+def _search(options: argparse.Namespace) -> int:
+    from ai_studio_cam import wiring
+    from ai_studio_cam.search.service import SearchService
 
-    return MemoryWorker(
-        EventRepository(paths.db, SnapshotStore(paths.snapshots)),
-        yunet.YunetMasker(lambda: models.path("yunet")),
-        EventSelector(settings.cooldown_s),
-        masking=settings.face_masking,
-        retention=Retention(
-            timedelta(days=settings.retention_days), settings.max_storage_mb * 1024 * 1024
-        ),
-    )
+    settings = load_settings()
+    paths = Paths.from_data_dir(settings.data_dir)
+    zone = wiring.user_zone(settings)
+    repository, embedder, index = wiring.make_embedder(paths, wiring.model_store(paths))
+    # Only reads, so this also works while the app is running and saving.
+    repository.open()
+    try:
+        index.rebuild(*repository.ready_embeddings())
+        embedder.load()
+        if embedder.status().state is ComponentState.FAILED:
+            print(
+                f"Search by meaning is off ({embedder.status().code}). Run: aisc models fetch",
+                file=sys.stderr,
+            )
+        service = SearchService(
+            repository,
+            index,
+            embedder.encode_text,
+            weak_below=wiring.WEAK_BELOW,
+            now=lambda: datetime.now(UTC),
+            time_zone=lambda: zone,
+        )
+        response = service.query(" ".join(options.text), options.limit)
+    finally:
+        repository.close()
+    print(response.answer_code, json.dumps(response.answer_params, default=str))
+    for result in response.results:
+        time = result.event.captured_at.astimezone(zone).isoformat(timespec="seconds")
+        score = "-" if result.score is None else f"{result.score:.3f}"
+        match_type = f"{result.match_type}{' (weak)' if result.is_weak else ''}"
+        path = paths.snapshots / result.event.image_path
+        print(f"{time}  {match_type:<13}  {score:<5}  {path}")
+    return 0
 
 
 def _print_failure(status: ComponentStatus) -> bool:

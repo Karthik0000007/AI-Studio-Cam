@@ -58,6 +58,7 @@ def test_doctor_reports_each_component_with_a_fix(
     assert "model_missing" in lines["yolox_s"]
     assert "aisc models fetch yolox_s" in output
     assert "failed" in lines["yunet"]
+    assert "failed" in lines["siglip2_text"]
     assert "yolox_tiny" not in lines
     assert [path for path in data_dir.rglob("*") if path.is_file()] == []
 
