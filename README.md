@@ -6,8 +6,9 @@ The goal is an app that watches a camera, saves a snapshot when the scene meanin
 changes, and answers questions such as "when did I last see my phone?" in English and
 Japanese, on an ordinary laptop with no cloud service.
 
-> **Status: pre-alpha.** Detection, memories, search and the web interface work. Reliability and
-> speed have not been measured on the target laptop yet.
+> **Status: pre-alpha.** Detection, memories, search and the web interface work. See
+> [BENCHMARKS.md](docs/BENCHMARKS.md) for its speed. An hour with a real camera has not been
+> measured yet.
 
 ![The live view with detected objects](docs/screenshots/live-en.png)
 
@@ -81,6 +82,10 @@ Windows 11 and Ubuntu are the supported systems.
 ```shell
 uv sync --no-group cpu --extra gpu
 ```
+
+This also needs NVIDIA's CUDA and cuDNN libraries, which this project does not install for you.
+[BENCHMARKS.md](docs/BENCHMARKS.md#graphics-card) has the commands. With `AISC_PROVIDER=cuda`, the
+app reports an error instead of silently using the processor.
 
 The two versions cannot be installed together, so pass the same options to `uv run`.
 

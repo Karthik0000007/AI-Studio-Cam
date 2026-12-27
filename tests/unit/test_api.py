@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import zipfile
@@ -12,6 +13,7 @@ from fakes import detection, wait_until
 from fastapi.testclient import TestClient
 from studio_kit import LIVE, Kit
 
+from ai_studio_cam.api.routes import _video
 from ai_studio_cam.domain.types import EventReason
 
 NOW = datetime.now(UTC)
@@ -44,6 +46,33 @@ def minutes(number: float) -> timedelta:
 
 
 # --- Session and live data ---------------------------------------------------------------
+
+
+def test_the_video_is_a_series_of_pictures_with_their_time(kit: Kit) -> None:
+    """The test client cannot read an endless answer, so this reads the generator itself."""
+
+    async def read(parts: int) -> bytes:
+        video = _video(kit.studio)
+        data = b"".join([await anext(video) for _ in range(1 + 2 * parts)])
+        await video.aclose()
+        return data
+
+    kit.studio.start()
+    kit.run_camera()
+    try:
+        first, second = asyncio.run(asyncio.wait_for(read(2), 5)).split(b"--frame\r\n")[1:3]
+    finally:
+        kit.studio.stop()
+
+    times = []
+    for part in (first, second):
+        head, _, body = part.partition(b"\r\n\r\n")
+        headers = dict(line.split(": ") for line in head.decode().split("\r\n"))
+        picture = cv2.imdecode(np.frombuffer(body[:-2], np.uint8), cv2.IMREAD_COLOR)
+        assert picture.shape == (48, 64, 3)
+        assert int(headers["Content-Length"]) == len(body) - 2
+        times.append(float(headers["X-Timestamp"]))
+    assert NOW.timestamp() <= times[0] < times[1]
 
 
 def test_session_is_controlled_and_reported(client: TestClient) -> None:

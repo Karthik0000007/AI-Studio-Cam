@@ -19,11 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `aisc search`, which answers questions in English and Japanese by object, time and meaning
 - `aisc serve`: a web interface in English and Japanese for the live view, memories and settings,
   and a local API that refuses requests from other websites
+- `scripts/bench.py` and `docs/BENCHMARKS.md`, which measure the running app against fixed targets
 - A measured comparison of search models in `docs/EVALUATION.md`
 
 ### Fixed
 - A partly damaged database no longer stops the app from starting. The file and the pictures are
   kept, and the app says what is wrong
+- Detection no longer slows down to a fifth of its speed while a memory is being encoded
+- Searching 10,000 memories takes less than half as long, because the database has more indexes
+- `AISC_PROVIDER=cuda` reports missing NVIDIA libraries instead of silently using the processor
 
 ### Changed
 - The project is being rebuilt as version 2.0 for Python 3.12 and 3.13, using uv

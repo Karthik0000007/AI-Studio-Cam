@@ -9,6 +9,7 @@ import numpy as np
 import onnxruntime as ort
 from numpy.typing import NDArray
 
+from ai_studio_cam.adapters.onnx_session import open_session
 from ai_studio_cam.domain.classes import COCO_CLASSES
 from ai_studio_cam.domain.errors import ModelCorrupt, ModelMissing, ProviderUnavailable
 from ai_studio_cam.domain.types import BBox, Detection, Image
@@ -85,10 +86,17 @@ class YoloxDetector:
         if not path.is_file():
             raise ModelMissing(f"there is no model file at {path}")
         providers = choose_providers(self._provider, ort.get_available_providers())
+        if CUDA in providers:
+            # Finds the NVIDIA libraries that were installed as Python packages.
+            ort.preload_dlls()
         try:
-            self._session = ort.InferenceSession(str(path), providers=providers)
+            session = open_session(path, providers)
         except Exception as error:  # ONNX Runtime has no public base class for its errors
             raise ModelCorrupt(f"ONNX Runtime cannot load {path.name}: {error}") from error
+        # Without those libraries, ONNX Runtime uses the processor and only prints a warning.
+        if self._provider == "cuda" and CUDA not in session.get_providers():
+            raise ProviderUnavailable("the NVIDIA libraries for CUDA could not be loaded")
+        self._session = session
         self._input_name = self._session.get_inputs()[0].name
 
     def detect(self, image: Image) -> list[Detection]:

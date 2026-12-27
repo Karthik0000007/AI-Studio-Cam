@@ -1,6 +1,6 @@
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -10,7 +10,7 @@ import pytest
 from fakes import detection
 
 from ai_studio_cam.adapters.snapshot_store import SnapshotStore
-from ai_studio_cam.adapters.sqlite_repo import EventRepository
+from ai_studio_cam.adapters.sqlite_repo import MIGRATIONS, EventRepository
 from ai_studio_cam.domain.errors import NotFound, StorageDamaged, StorageFull, StorageUnavailable
 from ai_studio_cam.domain.types import EventReason, MemoryEvent, Sighting
 
@@ -167,7 +167,7 @@ def test_connection_settings(repo: EventRepository) -> None:
 
     values = [connection.execute(f"PRAGMA {name}").fetchone()[0] for name in pragmas]
 
-    assert values == [1, "wal", 1, 5000, 1]
+    assert values == [1, "wal", 1, 5000, len(MIGRATIONS)]
 
 
 def test_other_threads_can_read(repo: EventRepository) -> None:
@@ -356,3 +356,64 @@ def test_a_connection_that_could_not_be_set_up_is_not_used_later(
 
     assert rows(tmp_path, "SELECT count(*) FROM detections") == [(0,)]
     repo.close()
+
+
+def test_database_of_the_first_version_is_upgraded(tmp_path: Path, store: SnapshotStore) -> None:
+    connection = sqlite3.connect(tmp_path / "memory.db", isolation_level=None)
+    for statement in MIGRATIONS[0]:
+        connection.execute(statement)
+    connection.execute("PRAGMA user_version = 1")
+    taken = "2027-01-15T09:00:00.000000+00:00"
+    connection.execute(
+        f"INSERT INTO events VALUES ('a', '{taken}', 'manual', 'a.jpg', 1, 1, 0, 'd')"
+    )
+    connection.close()
+    repo = EventRepository(tmp_path / "memory.db", store)
+
+    repo.open()
+
+    assert repo.get("a").captured_at == NOW
+    assert rows(tmp_path, "PRAGMA user_version") == [(len(MIGRATIONS),)]
+    repo.close()
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        lambda repo, event: repo.get(event.id),
+        lambda repo, event: repo.candidates(),
+        lambda repo, event: repo.candidates(["cup"], NOW, NOW + timedelta(days=1)),
+        lambda repo, event: repo.page(10),
+        lambda repo, event: repo.last_sighting("cup"),
+        lambda repo, event: repo.delete_event(event.id),
+    ],
+    ids=["get", "candidates", "filtered candidates", "page", "last sighting", "delete"],
+)
+def test_no_table_is_read_completely(
+    repo: EventRepository, use: Callable[[EventRepository, MemoryEvent], object]
+) -> None:
+    """With 10,000 memories, a search or a delete would become slow."""
+    event = add(repo)
+    connection = repo._connection()
+    statements: list[str] = []
+    connection.set_trace_callback(statements.append)
+    use(repo, event)
+    connection.set_trace_callback(None)
+
+    plans = [
+        step["detail"]
+        for statement in statements
+        if statement.startswith(("SELECT", "DELETE"))
+        for step in connection.execute(f"EXPLAIN QUERY PLAN {statement}")
+    ]
+    if any(statement.startswith("DELETE") for statement in statements):
+        # What deleting an event also has to find, which the plan does not mention.
+        children = "SELECT rowid FROM detections WHERE event_id = 'a'"
+        plans += [step["detail"] for step in connection.execute(f"EXPLAIN QUERY PLAN {children}")]
+        children = "SELECT rowid FROM sightings WHERE last_event_id = 'a'"
+        plans += [step["detail"] for step in connection.execute(f"EXPLAIN QUERY PLAN {children}")]
+
+    assert plans
+    assert [plan for plan in plans if plan.startswith("SCAN") and "USING" not in plan] == []
+    # Reading rows of this table is slow, because each holds a vector.
+    assert [plan for plan in plans if "embeddings" in plan and "COVERING" not in plan] == []

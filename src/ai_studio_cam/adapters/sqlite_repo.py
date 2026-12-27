@@ -67,6 +67,14 @@ MIGRATIONS = (
         "CREATE INDEX sightings_class ON sightings(class_name, last_seen)",
         "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     ),
+    # Indexes only. Searching 10,000 memories took more than twice as long without them.
+    (
+        "CREATE INDEX detections_event ON detections(event_id)",
+        "CREATE INDEX sightings_event ON sightings(last_event_id)",
+        "CREATE INDEX embeddings_status ON embeddings(event_id, encoder_id, status)",
+        "DROP INDEX events_time",
+        "CREATE INDEX events_time ON events(captured_at, id)",
+    ),
 )
 
 

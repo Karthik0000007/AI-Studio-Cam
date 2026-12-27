@@ -116,7 +116,11 @@ async def _video(studio: Studio) -> AsyncIterator[bytes]:
             if view is not None and view.frame.frame_id != last_id:
                 last_id = view.frame.frame_id
                 data = await run_in_threadpool(_jpeg, view.frame.image)
-                yield b"Content-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(data)
+                yield (
+                    f"Content-Type: image/jpeg\r\nContent-Length: {len(data)}\r\n"
+                    # When the picture was taken, to measure how old it is when it is shown.
+                    f"X-Timestamp: {view.frame.captured_at.timestamp():.3f}\r\n\r\n"
+                ).encode()
                 # Browsers show a picture once they have received the boundary after it.
                 yield data + b"\r\n" + boundary
             await changes.wait()

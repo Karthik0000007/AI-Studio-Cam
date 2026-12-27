@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import numpy as np
-import onnxruntime as ort
 import sentencepiece
 from numpy.typing import NDArray
 
+from ai_studio_cam.adapters.onnx_session import open_session
 from ai_studio_cam.domain.errors import ModelCorrupt, ModelMissing
 from ai_studio_cam.domain.ports import Vector
 from ai_studio_cam.domain.types import Image
@@ -48,10 +48,7 @@ class OnnxClipEncoder(ABC):
         try:
             # Read in Python, because a path may contain characters the library cannot open.
             tokenizer = sentencepiece.SentencePieceProcessor(model_proto=paths[2].read_bytes())
-            vision, text = (
-                ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-                for path in paths[:2]
-            )
+            vision, text = (open_session(path, ["CPUExecutionProvider"]) for path in paths[:2])
         except Exception as error:  # neither library has a public base class for its errors
             raise ModelCorrupt(f"the files of {self.id} cannot be loaded: {error}") from error
         self._vision, self._text, self._tokenizer = vision, text, tokenizer
