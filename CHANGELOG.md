@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `aisc serve`: a web interface in English and Japanese for the live view, memories and settings,
   and a local API that refuses requests from other websites
 - `scripts/bench.py` and `docs/BENCHMARKS.md`, which measure the running app against fixed targets
-- A measured comparison of search models in `docs/EVALUATION.md`
+- A measured comparison of search models, the accuracy of both detectors and their known weak spots
+  in `docs/EVALUATION.md`
 
 ### Fixed
 - A partly damaged database no longer stops the app from starting. The file and the pictures are

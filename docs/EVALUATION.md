@@ -79,3 +79,65 @@ the first 250 queries of each language:
 
 The fp16 text model would improve Japanese, but needs about 380 MB more memory. The q4 image
 model is nearly as good as fp16 and would save about 310 MB.
+
+## Object detection
+
+### Method
+
+- **Public set:** the same 500 images of COCO val2017 as above, with the boxes of COCO.
+- **mAP** is the official COCO measure in percent, calculated with pycocotools and with the
+  settings that the authors of YOLOX used. They report 40.5 for `yolox_s` and 32.8 for `yolox_tiny`
+  on all 5,000 images, so the numbers here are plausible for a sample.
+- **Precision and recall in the app** use the default settings of the app. Precision is the
+  share of detections that are right, and recall is the share of objects that were found. A
+  detection is right if it overlaps the object by at least half (IoU 0.5).
+- **Own set:** photos of desks in bright, dim and backlit light. **Not measured yet.** It needs
+  photos by the project owner, described in [own_objects.toml](evaluation/own_objects.toml).
+
+```shell
+uv run python scripts/eval_detection.py --data DATA_FOLDER --own evaluation-photos
+```
+
+Leave out `--own` to measure only the public set.
+
+<!-- begin detection -->
+| Detector | mAP | mAP at IoU 0.5 | Small | Medium | Large | Precision in the app | Recall in the app |
+|---|---|---|---|---|---|---|---|
+| `yolox_s` | 41.1 | 58.7 | 25.8 | 49.0 | 58.9 | 75% | 56% |
+| `yolox_tiny` | 35.0 | 51.7 | 15.8 | 38.9 | 52.9 | 76% | 45% |
+
+| Object | In the images | `yolox_s` precision / recall | `yolox_tiny` precision / recall |
+|---|---|---|---|
+| backpack | 26 | 56% / 38% | 40% / 15% |
+| book | 110 | 67% / 22% | 50% / 4% |
+| bottle | 55 | 59% / 36% | 60% / 22% |
+| cell phone | 16 | 75% / 56% | 60% / 38% |
+| chair | 189 | 49% / 39% | 63% / 22% |
+| cup | 67 | 67% / 55% | 62% / 43% |
+| keyboard | 16 | 50% / 56% | 77% / 62% |
+| laptop | 18 | 76% / 72% | 86% / 67% |
+| mouse | 11 | 89% / 73% | 100% / 73% |
+| remote | 29 | 60% / 21% | 33% / 7% |
+| scissors | 5 | 100% / 20% | 100% / 20% |
+| tv | 33 | 77% / 70% | 69% / 61% |
+
+Measured on 12th Gen Intel(R) Core(TM) i5-12500H (12 cores, 16 threads), 8 GB RAM, Windows 11.
+<!-- end detection -->
+
+### Known weak spots
+
+- **Small objects.** The mAP of `yolox_s` is 26 for small objects and 59 for large ones. A cup at
+  the other end of the room is often missed.
+- **Books and remote controls** are missed about four times out of five. In COCO, many books are
+  spines on a shelf, so a single book on a desk may work better.
+- **Chairs** are wrong about as often as they are right.
+- **`yolox_tiny`** is about three times as fast (see [BENCHMARKS.md](BENCHMARKS.md)), but it finds
+  45% of the objects instead of 56%. That is why `yolox_s` is the default.
+- **Notebooks and pens** cannot be detected, because COCO has no such classes. They can only be
+  found by meaning.
+- Scissors, mice, keyboards, phones and laptops appear fewer than 20 times in the images, so their
+  numbers are rough.
+- **"Not seen" does not mean "was not there".** One missed frame matters little, because the app
+  looks several times a second. An object that is always small or half covered can stay
+  unseen.
+- **Dim and backlit rooms** have not been measured.
