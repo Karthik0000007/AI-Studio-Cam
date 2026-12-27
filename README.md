@@ -6,11 +6,16 @@ The goal is an app that watches a camera, saves a snapshot when the scene meanin
 changes, and answers questions such as "when did I last see my phone?" in English and
 Japanese, on an ordinary laptop with no cloud service.
 
-> **Status: pre-alpha.** Detection, saving memories and search work from the command line. The
-> web interface does not exist in this version yet.
+> **Status: pre-alpha.** Detection, memories, search and the web interface work. Reliability and
+> speed have not been measured on the target laptop yet.
+
+![The live view with detected objects](docs/screenshots/live-en.png)
 
 ## What works today
 
+- `aisc serve` opens the app in your browser, in English or Japanese. Only this computer can
+  reach it. You can watch the camera, turn saving on or off, search, open and delete memories,
+  and export everything. A sign at the top always shows whether the camera is on and saving.
 - `aisc run` detects objects in a camera or video with YOLOX on ONNX Runtime and prints one
   JSON line per result. If the camera is unplugged, it keeps trying to reconnect.
 - `aisc run --memory` also saves a snapshot when an object appears or disappears, or when the
@@ -26,11 +31,10 @@ Japanese, on an ordinary laptop with no cloud service.
   command that uses the network.
 - `aisc models list` shows which models are installed.
 - Settings come from `AISC_` environment variables, listed in
-  [.env.example](.env.example).
+  [.env.example](.env.example). What you choose in the app is saved and wins over them.
 
 ## What is planned
 
-- A local web interface
 - Optional push-to-talk voice search
 
 ## Set up for development
@@ -45,7 +49,18 @@ uv run aisc doctor
 uv run python scripts/check.py
 ```
 
-To detect objects, use one of these. Stop with Ctrl+C.
+The web interface also needs [Node.js](https://nodejs.org/) 22.12 or newer. Build it once, then
+start the app:
+
+```shell
+cd web
+npm ci
+npm run build
+cd ..
+uv run aisc serve
+```
+
+You can also work without the interface. Stop with Ctrl+C.
 
 ```shell
 uv run aisc run --source camera:0
@@ -79,8 +94,10 @@ The two versions cannot be installed together, so pass the same options to `uv r
 - Memories are deleted after 7 days, or earlier when they use more than 2 GB. Both limits
   can be changed.
 - Snapshots are not encrypted. Use disk encryption if others can access your computer.
-- To delete everything now, stop the app and delete the `snapshots` folder and the
-  `memory.db` files in the data folder.
+- To delete everything now, use **Delete everything** in Settings. Without the app, delete the
+  `snapshots` folder and the `memory.db` files in the data folder.
+- Other websites cannot read your memories: the server accepts requests only from its own
+  address on this computer. Other programs on this computer are not kept out.
 
 ## Version 0.1
 

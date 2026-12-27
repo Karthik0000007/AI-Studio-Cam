@@ -84,7 +84,7 @@ def _serve(options: argparse.Namespace) -> int:
     import webbrowser
 
     from ai_studio_cam import wiring
-    from ai_studio_cam.api.app import HOST, Server, create_app, open_socket
+    from ai_studio_cam.api.app import HOST, Server, create_app, open_socket, web_folder
     from ai_studio_cam.logs import setup_logging
 
     settings = load_settings(**_given(source=options.source, port=options.port))
@@ -97,7 +97,7 @@ def _serve(options: argparse.Namespace) -> int:
 
     with open_socket(settings.port) as listener:
         setup_logging(Paths.from_data_dir(settings.data_dir).logs, sys.stderr)
-        app = create_app(wiring.make_studio(settings), settings.port)
+        app = create_app(wiring.make_studio(settings), settings.port, web_folder())
         Server(app, listener, announce).run()
     return 0
 

@@ -1,6 +1,7 @@
 """Creates the web application and the server that runs it."""
 
 import logging
+import mimetypes
 import socket
 import sys
 from collections.abc import AsyncIterator, Callable
@@ -11,7 +12,8 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
@@ -38,7 +40,9 @@ _STATUS = {
 }
 
 
-def create_app(studio: Studio, port: int) -> FastAPI:
+def create_app(studio: Studio, port: int, web: Path | None = None) -> FastAPI:
+    """Create the app. ``web`` is the folder with the built web interface."""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(studio.start)
@@ -60,12 +64,28 @@ def create_app(studio: Studio, port: int) -> FastAPI:
     app.openapi = lambda: openapi_schema(app)  # type: ignore[method-assign]
     app.include_router(health)
     app.include_router(router)
+    _serve_web(app, web)
     app.add_middleware(LocalOnly, port=port)
     app.add_exception_handler(AiscError, _app_error)
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(Exception, _unexpected_error)
     return app
+
+
+def _serve_web(app: FastAPI, web: Path | None) -> None:
+    if web is None:
+        text = (
+            "The web interface is not built yet. "
+            "In the folder named web, run npm ci and then npm run build.\n"
+        )
+        app.add_api_route("/", lambda: PlainTextResponse(text), include_in_schema=False)
+        return
+    # On Windows, other programs can change this type in the registry. Browsers refuse to
+    # run a script that is sent as plain text.
+    mimetypes.add_type("text/javascript", ".js")
+    # Last, because it matches every path.
+    app.mount("/", StaticFiles(directory=web, html=True), name="web")
 
 
 def openapi_schema(app: FastAPI) -> dict[str, Any]:

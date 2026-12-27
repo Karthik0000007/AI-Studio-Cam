@@ -55,6 +55,24 @@ def test_check_job_runs_the_locked_check_on_both_systems() -> None:
     assert not [line for line in lines if line.startswith(("if:", "- if:"))]
 
 
+def test_web_job_checks_the_types_and_runs_every_test() -> None:
+    lines = job("web")
+    commands = [
+        "- run: npm ci",
+        "- run: npm run check-types",
+        "- run: npm run build",
+        "- run: npm test",
+        "- run: uv sync --locked",
+        "- run: uv run --locked aisc models fetch",
+        "- run: npx playwright install --with-deps chromium",
+        "- run: npm run e2e",
+    ]
+
+    assert [line for line in lines if line.startswith("- run:")] == commands
+    assert "working-directory: web" in lines
+    assert not [line for line in lines if line.startswith(("if:", "- if:"))]
+
+
 def test_audit_covers_all_dependencies_on_both_systems() -> None:
     """pip-audit silently skips packages whose marker excludes the system it runs on."""
     lines = job("pip-audit")

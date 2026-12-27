@@ -1,0 +1,439 @@
+/* Indigo (ai) for actions, vermilion (shu) only for saving and deleting: like a seal on
+   paper, it should be noticed. Fonts come from the system, because the app works offline. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f3f4f1, #11161b);
+  --surface: light-dark(#ffffff, #1a2128);
+  --ink: light-dark(#1b242d, #e7ebe8);
+  --muted: light-dark(#55606b, #a0abb5);
+  --line: light-dark(#d5dad5, #303b45);
+  --ai: light-dark(#234b75, #93bde6);
+  --on-ai: light-dark(#ffffff, #10202f);
+  --shu: light-dark(#b8361a, #ff8a68);
+  --on-shu: light-dark(#ffffff, #2a0d05);
+  --ok: light-dark(#2c6b4b, #7cc7a0);
+  font-family:
+    system-ui, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', Meiryo, 'Noto Sans CJK JP', sans-serif;
+  line-height: 1.6;
+}
+:lang(ja) {
+  line-height: 1.8;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.6rem;
+}
+h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.05rem;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:focus-visible {
+  outline: 3px solid var(--ai);
+  outline-offset: 2px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.6rem 1.25rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-weight: 700;
+}
+nav {
+  display: flex;
+  gap: 0.25rem;
+}
+nav a {
+  padding: 0.35rem 0.8rem;
+  border-radius: 0.4rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+nav a:hover {
+  background: var(--paper);
+}
+nav a[aria-current] {
+  color: var(--ai);
+  font-weight: 600;
+  box-shadow: inset 0 -2px var(--ai);
+}
+.indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0 auto;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  font-weight: 600;
+}
+.lamp {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.indicator[data-mode='not_saving'] .lamp {
+  background: var(--ok);
+}
+.indicator[data-mode='saving'] {
+  border-color: var(--shu);
+  background: var(--shu);
+  color: var(--on-shu);
+}
+.indicator[data-mode='saving'] .lamp {
+  background: currentColor;
+}
+
+main {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 4rem;
+}
+.startup {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding-top: 25vh;
+}
+.problem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1.25rem;
+  border-bottom: 2px solid var(--shu);
+  background: var(--surface);
+}
+
+button,
+.button,
+select,
+input[type='search'] {
+  min-height: 2.6rem;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+button,
+.button,
+select {
+  cursor: pointer;
+}
+.button {
+  display: inline-block;
+  text-decoration: none;
+}
+button:hover:not(:disabled),
+.button:hover {
+  border-color: var(--ai);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.primary {
+  border-color: var(--ai);
+  background: var(--ai);
+  color: var(--on-ai);
+  font-weight: 600;
+}
+.danger {
+  border-color: var(--shu);
+  color: var(--shu);
+  font-weight: 600;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.6rem;
+  cursor: pointer;
+}
+.switch input {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--shu);
+}
+.note {
+  min-height: 1.6em;
+  margin: 0.4rem 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  gap: 2rem;
+}
+.live aside h2:first-child {
+  margin-top: 0;
+}
+.picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  max-height: 72vh;
+  max-width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #0b0e11;
+  color: #dfe5e8;
+}
+.picture p {
+  max-width: 34ch;
+  padding: 1rem;
+  text-align: center;
+}
+.picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.box {
+  position: absolute;
+  border: 2px solid #ffd166;
+  border-radius: 3px;
+}
+.box span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 0.4rem;
+  background: #ffd166;
+  color: #1b1400;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.parts li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+.parts small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+.parts [data-state='ready'] strong {
+  color: var(--ok);
+}
+.parts [data-state='degraded'] strong,
+.parts [data-state='failed'] strong {
+  color: var(--shu);
+}
+
+.search {
+  display: flex;
+  gap: 0.6rem;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+}
+.answer {
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1.2rem;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 0.75rem 0 1rem;
+}
+.card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 0.5rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 0 0.6rem;
+  overflow: hidden;
+  text-align: start;
+  align-content: start;
+}
+.card > * {
+  margin: 0 0.75rem;
+}
+.card img {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  margin: 0 0 0.4rem;
+  object-fit: cover;
+  background: var(--line);
+}
+.time {
+  font-weight: 600;
+}
+.objects {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+.match,
+.weak {
+  font-size: 0.85rem;
+}
+.match {
+  grid-column: 1;
+  color: var(--ai);
+}
+.match[data-match='detected'] {
+  color: var(--ok);
+}
+.weak {
+  color: var(--muted);
+}
+.empty {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+dialog {
+  width: min(34rem, 94vw);
+  max-height: 92vh;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+dialog.wide {
+  width: min(52rem, 94vw);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+dialog h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+dialog img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 58vh;
+  margin: 0 auto;
+}
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 1.2rem;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+}
+.explanation {
+  display: grid;
+  gap: 0.7rem;
+  padding-inline-start: 1.1rem;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.4rem;
+}
+.actions p {
+  margin: 0 auto 0 0;
+}
+
+.settings {
+  max-width: 48rem;
+}
+.settings section {
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  padding: 0.35rem 0;
+}
+.field select {
+  min-width: 14rem;
+  max-width: 100%;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+tbody th {
+  font-weight: 600;
+}
+
+@media (max-width: 52rem) {
+  .live {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .indicator {
+    margin-left: 0;
+  }
+}

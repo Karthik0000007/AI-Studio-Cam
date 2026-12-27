@@ -15,6 +15,24 @@ uv run python scripts/check.py
 The check script runs Ruff (lint and format), mypy in strict mode and pytest. It must
 pass before a change is ready.
 
+The web interface is in `web/` and needs [Node.js](https://nodejs.org/) 22.12 or newer:
+
+```shell
+cd web
+npm ci
+npm run build
+npm test
+npx playwright install chromium
+npm run e2e
+```
+
+The last command tests the whole app in a browser, with a video as the camera, so it needs the
+models (`uv run aisc models fetch`). For quick changes, run `uv run aisc serve --no-browser` and
+`npm run dev` side by side. All text belongs in `web/locales/`, in both languages.
+
+If you change the API, update the types with `uv run python scripts/openapi.py` and then
+`npm run types` in `web/`.
+
 ## Making a change
 
 1. Write a failing test, then the code that makes it pass.

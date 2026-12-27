@@ -41,6 +41,42 @@ jobs:
       - run: uv run --locked aisc models fetch
       - run: uv run --locked pytest -m model
 
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AISC_DATA_DIR: ${{ github.workspace }}/.aisc-data
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - run: npm ci
+      - run: npm run check-types
+      - run: npm run build
+      - run: npm test
+      - run: uv sync --locked
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/.aisc-data/models
+          key: models-${{ hashFiles('models/manifest.toml') }}
+          enableCrossOsArchive: true
+      - run: uv run --locked aisc models fetch
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
   pip-audit:
     name: pip-audit (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

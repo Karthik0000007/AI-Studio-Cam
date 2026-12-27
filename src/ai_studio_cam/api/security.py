@@ -66,8 +66,8 @@ def _with_headers(send: Send, is_api: bool) -> Send:
             headers = MutableHeaders(scope=message)
             for name, value in _HEADERS.items():
                 headers[name] = value
-            if is_api:
-                headers["Cache-Control"] = "no-store"
+            # The files of the app may be kept, but the browser must ask if they are still new.
+            headers["Cache-Control"] = "no-store" if is_api else "no-cache"
         await send(message)
 
     return send_with_headers

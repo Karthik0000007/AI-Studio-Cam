@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Visual memory with `aisc run --memory`: event-driven snapshots, pixelated faces, last-seen
   times, retention limits and recovery after a crash
 - `aisc search`, which answers questions in English and Japanese by object, time and meaning
+- `aisc serve`: a web interface in English and Japanese for the live view, memories and settings,
+  and a local API that refuses requests from other websites
 - A measured comparison of search models in `docs/EVALUATION.md`
 
 ### Changed
