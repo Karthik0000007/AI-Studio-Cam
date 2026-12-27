@@ -119,6 +119,14 @@ class Sighting:
 
 
 @dataclass(frozen=True, slots=True)
+class PendingEmbedding:
+    """A memory that still needs a vector."""
+
+    id: int
+    image_path: str
+
+
+@dataclass(frozen=True, slots=True)
 class ComponentStatus:
     name: str
     state: ComponentState

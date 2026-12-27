@@ -29,6 +29,7 @@ from ai_studio_cam.domain.types import (
     Sighting,
 )
 from ai_studio_cam.runtime.component import Component, error_code
+from ai_studio_cam.runtime.embedding import Embedder
 from ai_studio_cam.runtime.sightings import SightingTracker
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,7 @@ class MemoryWorker(Component):
         masking: bool = True,
         retention: Retention | None = None,
         retention_every_s: float = 3600,
+        embedder: Embedder | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         maxsize: int = 32,
     ) -> None:
@@ -91,6 +93,8 @@ class MemoryWorker(Component):
         self._retention = retention
         self._retention_every_s = retention_every_s
         self._next_retention_s: float | None = None
+        self._embedder = embedder
+        self._next_embedding_s: float | None = None
         self._now = now
         # Guards the selector and the tracker, which several threads use.
         self._lock = threading.Lock()
@@ -145,7 +149,11 @@ class MemoryWorker(Component):
         return self._wait(answer)
 
     def delete_event(self, event_id: str) -> None:
-        self._call(lambda: self._repository.delete_event(event_id))
+        def delete() -> None:
+            self._repository.delete_event(event_id)
+            self._forget_deleted()
+
+        self._call(delete)
 
     def delete_all(self) -> None:
         with self._lock:
@@ -153,7 +161,12 @@ class MemoryWorker(Component):
             self._tracker.reset()
             self._waiting_sightings.clear()
             self._selector.reset()
-        self._call(self._repository.delete_all)
+
+        def delete() -> None:
+            self._repository.delete_all()
+            self._forget_deleted()
+
+        self._call(delete)
 
     def wait_until_saved(self) -> None:
         """Return once everything queued so far has been handled."""
@@ -183,6 +196,8 @@ class MemoryWorker(Component):
             logger.error("the memory thread did not stop in time")
             return
         self._repository.close()
+        if self._embedder is not None:
+            self._embedder.close()
 
     def _queue_event(self, task: Task) -> bool:
         """Queue a task that holds an image. Return False if too many are waiting."""
@@ -213,24 +228,47 @@ class MemoryWorker(Component):
 
     def _run(self) -> None:
         while True:
-            timeout = None
-            if self._next_retention_s is not None:
-                timeout = self._next_retention_s - time.monotonic()
-                if timeout <= 0:
-                    self._apply_retention()
-                    continue
+            now = time.monotonic()
+            if self._next_retention_s is not None and self._next_retention_s <= now:
+                self._apply_retention()
+                continue
+            times = [
+                at for at in (self._next_retention_s, self._next_embedding_s) if at is not None
+            ]
+            timeout = max(0.0, min(times) - now) if times else None
             try:
                 task = self._tasks.get(timeout=timeout)
             except queue.Empty:
+                self._embed()
                 continue
             if task is None:
-                self._next_retention_s = None
+                self._next_retention_s = self._next_embedding_s = None
                 return
             task()
+            # The task may have saved a memory that needs a vector.
+            self._embed_soon()
+
+    def _embed(self) -> None:
+        """Encode one memory if it is time to. Called only when no task is waiting."""
+        if self._embedder is None or self._next_embedding_s is None:
+            return
+        if self._next_embedding_s <= time.monotonic():
+            pause = self._embedder.step()
+            self._next_embedding_s = None if pause is None else time.monotonic() + pause
+
+    def _embed_soon(self) -> None:
+        if self._embedder is not None:
+            self._next_embedding_s = time.monotonic()
+
+    def _forget_deleted(self) -> None:
+        if self._embedder is not None:
+            self._embedder.forget_deleted()
 
     def _prepare(self) -> None:
         self._repository.open()
         self._repository.reconcile()
+        if self._embedder is not None:
+            self._embedder.prepare()
         self._apply_retention()
         if self._masking:
             self._load_masker()
@@ -249,6 +287,7 @@ class MemoryWorker(Component):
             logger.exception("old memories could not be removed")
         else:
             if removed:
+                self._forget_deleted()
                 logger.info("removed %s old memories", removed)
 
     def _queue_sightings(self, sightings: Sequence[Sighting]) -> None:

@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
+
 from ai_studio_cam.adapters.snapshot_store import SnapshotStore
 from ai_studio_cam.domain.errors import (
     AiscError,
@@ -24,7 +26,16 @@ from ai_studio_cam.domain.errors import (
     StorageFull,
     StorageUnavailable,
 )
-from ai_studio_cam.domain.types import BBox, Detection, EventReason, Image, MemoryEvent, Sighting
+from ai_studio_cam.domain.ports import Vector
+from ai_studio_cam.domain.types import (
+    BBox,
+    Detection,
+    EventReason,
+    Image,
+    MemoryEvent,
+    PendingEmbedding,
+    Sighting,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -248,6 +259,74 @@ class EventRepository:
             datetime.fromisoformat(row["last_seen"]),
             row["last_event_id"],
         )
+
+    def queue_missing_embeddings(self) -> None:
+        """Queue the events that were saved while another encoder, or none, was in use."""
+        if self._encoder_id is None:
+            return
+        with self._transaction() as connection:
+            connection.execute(
+                "INSERT INTO embeddings (event_id, encoder_id, status)"
+                " SELECT id, ?1, 'pending' FROM events WHERE id NOT IN"
+                " (SELECT event_id FROM embeddings WHERE encoder_id = ?1) ORDER BY captured_at",
+                (self._encoder_id,),
+            )
+
+    def ready_embeddings(self) -> tuple[list[int], Vector]:
+        rows = (
+            self._connection()
+            .execute(
+                "SELECT id, vector FROM embeddings"
+                " WHERE encoder_id = ? AND status = 'ready' ORDER BY id",
+                (self._encoder_id,),
+            )
+            .fetchall()
+        )
+        vectors = np.frombuffer(b"".join(row["vector"] for row in rows), "<f4")
+        return [row["id"] for row in rows], vectors.reshape(len(rows), -1) if rows else (
+            np.empty((0, 0), np.float32)
+        )
+
+    def ready_embedding_ids(self) -> set[int]:
+        rows = self._connection().execute(
+            "SELECT id FROM embeddings WHERE encoder_id = ? AND status = 'ready'",
+            (self._encoder_id,),
+        )
+        return {row["id"] for row in rows.fetchall()}
+
+    def next_pending_embedding(self) -> PendingEmbedding | None:
+        """Return the newest one that has failed least often."""
+        row = (
+            self._connection()
+            .execute(
+                "SELECT embeddings.id, image_path FROM embeddings"
+                " JOIN events ON events.id = event_id"
+                " WHERE encoder_id = ? AND status = 'pending'"
+                " ORDER BY attempts, embeddings.id DESC LIMIT 1",
+                (self._encoder_id,),
+            )
+            .fetchone()
+        )
+        return None if row is None else PendingEmbedding(row["id"], row["image_path"])
+
+    def save_embedding(self, embedding_id: int, vector: Vector) -> bool:
+        """Return False if the memory no longer exists."""
+        with self._transaction() as connection:
+            updated = connection.execute(
+                "UPDATE embeddings SET status = 'ready', vector = ?, error_code = NULL,"
+                " attempts = attempts + 1 WHERE id = ?",
+                (vector.astype("<f4").tobytes(), embedding_id),
+            )
+        return updated.rowcount == 1
+
+    def embedding_failed(self, embedding_id: int, code: str, max_attempts: int) -> None:
+        with self._transaction() as connection:
+            connection.execute(
+                "UPDATE embeddings SET attempts = attempts + 1, error_code = ?1,"
+                " status = CASE WHEN attempts + 1 >= ?2 THEN 'failed' ELSE 'pending' END"
+                " WHERE id = ?3",
+                (code, max_attempts, embedding_id),
+            )
 
     def reconcile(self) -> ReconcileResult:
         """Repair what a killed process left behind. Run this before anything is saved.

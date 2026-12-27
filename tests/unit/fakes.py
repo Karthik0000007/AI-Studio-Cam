@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
+from ai_studio_cam.domain.ports import Vector
 from ai_studio_cam.domain.types import BBox, Detection, Frame, FrameResult, Image, SourceInfo
 
 
@@ -96,6 +97,35 @@ class FakeMasker:
         masked = image.copy()
         masked[:] = 255
         return masked, 1
+
+
+class FakeEncoder:
+    """Two dimensions: how dark and how bright. The text "bright" matches white images."""
+
+    id = "fake"
+    dim = 2
+
+    def __init__(self) -> None:
+        self.load_error: Exception | None = None
+        self.before_image: Callable[[], None] = lambda: None
+        self.images = 0
+
+    def load(self) -> None:
+        if self.load_error:
+            raise self.load_error
+
+    def encode_image(self, image: Image) -> Vector:
+        self.images += 1
+        self.before_image()
+        return self._unit(float(image.mean()) / 255)
+
+    def encode_text(self, text: str) -> Vector:
+        return self._unit(1.0 if "bright" in text else 0.0)
+
+    @staticmethod
+    def _unit(brightness: float) -> Vector:
+        vector = np.array([1 - brightness, brightness], np.float32)
+        return np.asarray(vector / np.linalg.norm(vector), np.float32)
 
 
 def frame_result(
