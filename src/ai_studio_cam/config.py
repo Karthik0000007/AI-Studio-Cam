@@ -3,6 +3,7 @@
 import logging
 import os
 from dataclasses import dataclass
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo
@@ -81,10 +82,23 @@ def load_settings(**overrides: Any) -> Settings:
     try:
         return Settings(**overrides)
     except ValidationError as error:
-        problems = "; ".join(
+        raise settings_error(error) from None
+
+
+def settings_error(error: ValidationError) -> InvalidSetting:
+    return InvalidSetting(
+        "; ".join(
             f"{PREFIX}{str(item['loc'][0]).upper()}: {item['msg']}" for item in error.errors()
         )
-        raise InvalidSetting(problems) from None
+    )
+
+
+def user_zone(settings: Settings) -> tzinfo:
+    if settings.timezone is not None:
+        return ZoneInfo(settings.timezone)
+    local = datetime.now(UTC).astimezone().tzinfo
+    assert local is not None
+    return local
 
 
 @dataclass(frozen=True, slots=True)

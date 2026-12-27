@@ -65,3 +65,15 @@ class MemoryBusy(AiscError):
 
 class MemoryDisabled(AiscError):
     code = "memory_disabled"
+
+
+class InvalidRequest(AiscError):
+    code = "invalid_request"
+
+
+class RequestRefused(AiscError):
+    code = "request_refused"
+
+
+class PortInUse(AiscError):
+    code = "port_in_use"

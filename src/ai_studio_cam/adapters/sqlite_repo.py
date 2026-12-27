@@ -6,15 +6,17 @@ A file without a row is a leftover, and ``reconcile`` removes it.
 Only the memory thread writes. Other threads may read, each through its own connection.
 """
 
+import json
 import logging
 import sqlite3
 import threading
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -114,7 +116,7 @@ class EventRepository:
         self._encoder_id = encoder_id
         self._local = threading.local()
         self._lock = threading.Lock()
-        self._connections: list[sqlite3.Connection] = []
+        self._connections: list[tuple[threading.Thread, sqlite3.Connection]] = []
         self._writer_lock: sqlite3.Connection | None = None
 
     def open(self) -> None:
@@ -139,7 +141,7 @@ class EventRepository:
     def close(self) -> None:
         """Close the connections of all threads. Call this when no thread uses them."""
         with self._lock:
-            for connection in self._connections:
+            for _, connection in self._connections:
                 connection.close()
             self._connections.clear()
             self._local = threading.local()
@@ -320,6 +322,17 @@ class EventRepository:
             datetime.fromisoformat(row["last_seen"]),
             row["last_event_id"],
         )
+
+    def saved_settings(self) -> dict[str, Any]:
+        rows = self._connection().execute("SELECT key, value FROM settings").fetchall()
+        return {row["key"]: json.loads(row["value"]) for row in rows}
+
+    def save_settings(self, settings: Mapping[str, Any]) -> None:
+        with self._transaction() as connection:
+            connection.executemany(
+                "INSERT OR REPLACE INTO settings VALUES (?, ?)",
+                [(key, json.dumps(value)) for key, value in settings.items()],
+            )
 
     def queue_missing_embeddings(self) -> None:
         """Queue the events that were saved while another encoder, or none, was in use."""
@@ -508,8 +521,7 @@ class EventRepository:
             connection = sqlite3.connect(
                 self._path, timeout=5, isolation_level=None, check_same_thread=False
             )
-            with self._lock:
-                self._connections.append(connection)
+            self._keep(connection)
             self._local.connection = connection
             connection.row_factory = sqlite3.Row
             for pragma in (
@@ -520,6 +532,20 @@ class EventRepository:
             ):
                 connection.execute(f"PRAGMA {pragma}")
         return connection
+
+    @property
+    def open_connections(self) -> int:
+        with self._lock:
+            return len(self._connections)
+
+    def _keep(self, connection: sqlite3.Connection) -> None:
+        """Remember it for ``close``, and close the connections of threads that have ended."""
+        with self._lock:
+            ended = [item for item in self._connections if not item[0].is_alive()]
+            self._connections = [item for item in self._connections if item[0].is_alive()]
+            self._connections.append((threading.current_thread(), connection))
+        for _, old in ended:
+            old.close()
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:

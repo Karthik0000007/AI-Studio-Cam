@@ -1,9 +1,9 @@
 """Builds the parts of the app from the settings. The command line and the server share this."""
 
-from datetime import UTC, datetime, timedelta, tzinfo
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime
 
 from ai_studio_cam.adapters import yolox, yunet
+from ai_studio_cam.adapters.camera import make_source
 from ai_studio_cam.adapters.faiss_index import FaissIndex
 from ai_studio_cam.adapters.model_store import ModelStore, load_manifest
 from ai_studio_cam.adapters.siglip2 import Siglip2Encoder
@@ -12,7 +12,8 @@ from ai_studio_cam.adapters.sqlite_repo import EventRepository
 from ai_studio_cam.config import Paths, Settings
 from ai_studio_cam.domain.events import EventSelector
 from ai_studio_cam.runtime.embedding import Embedder
-from ai_studio_cam.runtime.memory_worker import MemoryWorker, Retention
+from ai_studio_cam.runtime.memory_worker import MemoryWorker
+from ai_studio_cam.runtime.studio import Studio, retention_of
 
 # Provisional: measured on public photos, see docs/EVALUATION.md. It fits SigLIP2 only.
 WEAK_BELOW = 0.065
@@ -45,10 +46,6 @@ def make_embedder(paths: Paths, models: ModelStore) -> tuple[EventRepository, Em
     return repository, Embedder(repository, encoder, index, files), index
 
 
-def make_retention(settings: Settings) -> Retention:
-    return Retention(timedelta(days=settings.retention_days), settings.max_storage_mb * 1024 * 1024)
-
-
 def make_memory(
     settings: Settings, repository: EventRepository, embedder: Embedder, models: ModelStore
 ) -> MemoryWorker:
@@ -58,14 +55,24 @@ def make_memory(
         EventSelector(settings.cooldown_s),
         enabled=settings.memory_enabled,
         masking=settings.face_masking,
-        retention=make_retention(settings),
+        retention=retention_of(settings),
         embedder=embedder,
     )
 
 
-def user_zone(settings: Settings) -> tzinfo:
-    if settings.timezone is not None:
-        return ZoneInfo(settings.timezone)
-    local = datetime.now(UTC).astimezone().tzinfo
-    assert local is not None
-    return local
+def make_studio(settings: Settings) -> Studio:
+    paths = Paths.from_data_dir(settings.data_dir)
+    models = model_store(paths)
+    repository, embedder, index = make_embedder(paths, models)
+    return Studio(
+        settings,
+        repository=repository,
+        store=SnapshotStore(paths.snapshots),
+        memory=make_memory(settings, repository, embedder, models),
+        embedder=embedder,
+        index=index,
+        make_source=lambda chosen: make_source(chosen.source, chosen.width, chosen.height),
+        detector=make_detector(settings, models),
+        weak_below=WEAK_BELOW,
+        now=lambda: datetime.now(UTC),
+    )

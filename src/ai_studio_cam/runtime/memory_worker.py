@@ -4,11 +4,11 @@ import logging
 import queue
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol
 
 from ai_studio_cam.domain.errors import (
     AiscError,
@@ -58,6 +58,7 @@ class Repository(Protocol):
     def save_sightings(self, sightings: Sequence[Sighting]) -> None: ...
     def delete_event(self, event_id: str) -> None: ...
     def delete_all(self) -> None: ...
+    def save_settings(self, settings: Mapping[str, Any]) -> None: ...
     def apply_retention(self, now: datetime, *, max_age: timedelta, max_bytes: int) -> int: ...
 
 
@@ -121,6 +122,29 @@ class MemoryWorker(Component):
                 self._tracker.close()
             self._enabled = enabled
             self._selector.reset()
+
+    def configure(self, *, enabled: bool, masking: bool, retention: Retention) -> None:
+        """Change the preferences, before or after starting."""
+
+        def apply() -> None:
+            self._masking = masking
+            if masking and not self._masker_loaded:
+                self._load_masker()
+            elif not masking:
+                self._report("masking", None)
+            if retention != self._retention:
+                self._retention = retention
+                self._apply_retention()
+
+        if self._thread is None:
+            self._masking, self._retention = masking, retention
+        else:
+            self._call(apply)
+        if enabled != self._enabled:
+            self.set_enabled(enabled)
+
+    def save_settings(self, settings: Mapping[str, Any]) -> None:
+        self._call(lambda: self._repository.save_settings(settings))
 
     def observe(self, result: FrameResult) -> None:
         """Save the result if something changed. Called for every result, never blocks."""
