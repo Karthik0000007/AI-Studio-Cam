@@ -6,6 +6,7 @@ import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -16,6 +17,7 @@ from starlette.exceptions import HTTPException
 
 from ai_studio_cam import __version__
 from ai_studio_cam.api.routes import health, router
+from ai_studio_cam.api.schemas import live_message_schemas
 from ai_studio_cam.api.security import LocalOnly
 from ai_studio_cam.domain.errors import AiscError, InvalidRequest, NotFound, PortInUse
 from ai_studio_cam.runtime.studio import Studio
@@ -55,6 +57,7 @@ def create_app(studio: Studio, port: int) -> FastAPI:
         openapi_url="/api/v1/openapi.json",
     )
     app.state.studio = studio
+    app.openapi = lambda: openapi_schema(app)  # type: ignore[method-assign]
     app.include_router(health)
     app.include_router(router)
     app.add_middleware(LocalOnly, port=port)
@@ -63,6 +66,12 @@ def create_app(studio: Studio, port: int) -> FastAPI:
     app.add_exception_handler(HTTPException, _http_error)
     app.add_exception_handler(Exception, _unexpected_error)
     return app
+
+
+def openapi_schema(app: FastAPI) -> dict[str, Any]:
+    schema = FastAPI.openapi(app)
+    schema["components"]["schemas"] |= live_message_schemas()
+    return schema
 
 
 def _error(status: int, code: str, detail: str) -> JSONResponse:

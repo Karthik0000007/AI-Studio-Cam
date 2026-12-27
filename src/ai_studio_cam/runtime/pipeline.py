@@ -41,6 +41,7 @@ class Pipeline:
         self._latest: FrameResult | None = None
         self._threads: list[threading.Thread] = []
         self._detection_errors = 0
+        self._inference_totals = (0, 0.0)
         # Guards the two requests below. Threads wait on it to notice them at once.
         self._requests = threading.Condition()
         self._stopping = False
@@ -56,6 +57,11 @@ class Pipeline:
     @property
     def detection_errors(self) -> int:
         return self._detection_errors
+
+    @property
+    def inference_totals(self) -> tuple[int, float]:
+        """Return how many frames were analysed and the seconds that took."""
+        return self._inference_totals
 
     def statuses(self) -> tuple[ComponentStatus, ComponentStatus]:
         """Return the status of the camera and of the detector."""
@@ -195,6 +201,8 @@ class Pipeline:
                 continue
             errors_in_a_row = 0
             elapsed_ms = (time.perf_counter() - start) * 1000
+            count, seconds = self._inference_totals
+            self._inference_totals = (count + 1, seconds + elapsed_ms / 1000)
             result = FrameResult(frame, detections, elapsed_ms, self._detector.id)
             self._latest = result
             try:

@@ -102,6 +102,15 @@ def _detection_row(event_id: str, found: Detection) -> tuple[str | int | float, 
     return (event_id, found.class_name, found.class_id, found.confidence, *corners)
 
 
+def _sighting(row: sqlite3.Row) -> Sighting:
+    return Sighting(
+        row["class_name"],
+        datetime.fromisoformat(row["first_seen"]),
+        datetime.fromisoformat(row["last_seen"]),
+        row["last_event_id"],
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ReconcileResult:
     files_removed: int
@@ -229,10 +238,39 @@ class EventRepository:
 
     def recent(self, limit: int) -> list[MemoryEvent]:
         """Return the newest events first."""
+        return self.page(limit)
+
+    def page(
+        self,
+        limit: int,
+        *,
+        objects: Sequence[str] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+        before: tuple[datetime, str] | None = None,
+    ) -> list[MemoryEvent]:
+        """Return the newest events first. ``before`` is the time and id of the last one seen.
+
+        An event that arrives between two pages moves nothing, unlike with an offset.
+        """
+        condition, values = _filters(objects, start, end)
+        if before is not None:
+            condition += " AND (captured_at, id) < (?, ?)"
+            values += [to_text(before[0]), before[1]]
         rows = self._connection().execute(
-            "SELECT * FROM events ORDER BY captured_at DESC, id DESC LIMIT ?", (limit,)
+            f"SELECT * FROM events WHERE {condition} ORDER BY captured_at DESC, id DESC LIMIT ?",
+            (*values, limit),
         )
         return [self._event(row) for row in rows.fetchall()]
+
+    def storage_bytes(self) -> int:
+        """Return the size of the pictures, which use nearly all of the space."""
+        rows = self._connection().execute("SELECT image_path FROM events").fetchall()
+        return sum(self._file_size(row["image_path"]) for row in rows)
+
+    def sightings(self) -> list[Sighting]:
+        rows = self._connection().execute("SELECT * FROM sightings ORDER BY last_seen DESC")
+        return [_sighting(row) for row in rows.fetchall()]
 
     def count(self) -> int:
         return int(self._connection().execute("SELECT count(*) FROM events").fetchone()[0])
@@ -316,12 +354,7 @@ class EventRepository:
         )
         if row is None:
             return None
-        return Sighting(
-            row["class_name"],
-            datetime.fromisoformat(row["first_seen"]),
-            datetime.fromisoformat(row["last_seen"]),
-            row["last_event_id"],
-        )
+        return _sighting(row)
 
     def saved_settings(self) -> dict[str, Any]:
         rows = self._connection().execute("SELECT key, value FROM settings").fetchall()

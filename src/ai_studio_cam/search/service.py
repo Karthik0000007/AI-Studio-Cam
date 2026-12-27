@@ -108,7 +108,7 @@ class SearchService:
         if not view.detections:
             return SearchResponse(Intent.CURRENT_VIEW, AnswerCode.VIEW_EMPTY)
         objects = dict(Counter(found.class_name for found in view.detections).most_common())
-        return SearchResponse(Intent.CURRENT_VIEW, AnswerCode.IN_VIEW, {"objects": objects})
+        return SearchResponse(Intent.CURRENT_VIEW, AnswerCode.IN_VIEW, {"object_counts": objects})
 
     def _recap(self, query: ParsedQuery, limit: int) -> SearchResponse:
         start, end = _bounds(query.time_range)
@@ -117,7 +117,7 @@ class SearchService:
             return SearchResponse(query.intent, AnswerCode.NO_MATCHES)
         params = {
             "count": len(candidates),
-            "objects": self._repository.object_counts(start, end),
+            "object_counts": self._repository.object_counts(start, end),
             "start": start,
             "end": end,
         }

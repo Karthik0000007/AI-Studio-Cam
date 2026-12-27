@@ -20,6 +20,8 @@ from ai_studio_cam.runtime.studio import Studio
 
 PORT = 8765
 ORIGIN = f"http://127.0.0.1:{PORT}"
+# The test client would otherwise use another host for WebSockets.
+LIVE = f"ws://127.0.0.1:{PORT}/api/v1/live"
 
 
 class Kit:

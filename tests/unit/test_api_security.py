@@ -9,7 +9,7 @@ import pytest
 from fakes import wait_until
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from studio_kit import ORIGIN, PORT, Kit
+from studio_kit import LIVE, ORIGIN, PORT, Kit
 
 from ai_studio_cam.api.app import Server, open_socket
 from ai_studio_cam.domain.errors import PortInUse
@@ -87,9 +87,14 @@ def test_unknown_host_is_refused(client: TestClient, path: str, host: str) -> No
 def test_other_sites_cannot_open_a_websocket(client: TestClient, headers: dict[str, str]) -> None:
     with (
         pytest.raises(WebSocketDisconnect),
-        client.websocket_connect("/api/v1/live", headers=headers),
+        client.websocket_connect(LIVE, headers=headers),
     ):
         pass
+
+
+def test_the_app_itself_can_open_a_websocket(client: TestClient) -> None:
+    with client.websocket_connect(LIVE, headers={"Origin": ORIGIN}) as live:
+        assert live.receive_json()["type"] == "status"
 
 
 def test_no_response_allows_other_sites(client: TestClient) -> None:

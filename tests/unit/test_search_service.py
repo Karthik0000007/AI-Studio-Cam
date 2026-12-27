@@ -209,7 +209,7 @@ def test_recap_counts_the_memories_of_each_object(memories: Memories) -> None:
     assert response.answer_code is AnswerCode.RECAP
     assert response.answer_params == {
         "count": 3,
-        "objects": {"cup": 3, "book": 2},
+        "object_counts": {"cup": 3, "book": 2},
         "start": (NOW - timedelta(minutes=35)).astimezone(UTC),
         "end": (NOW - timedelta(minutes=25)).astimezone(UTC),
     }
@@ -223,7 +223,7 @@ def test_current_view_describes_the_live_picture(memories: Memories) -> None:
 
     assert response.intent is Intent.CURRENT_VIEW
     assert response.answer_code is AnswerCode.IN_VIEW
-    assert response.answer_params == {"objects": {"cup": 2, "book": 1}}
+    assert response.answer_params == {"object_counts": {"cup": 2, "book": 1}}
     assert response.results == ()
 
 
