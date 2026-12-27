@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -10,6 +11,8 @@ import pytest
 from ai_studio_cam.logs import setup_logging
 
 IMAGE = np.full((2, 2, 3), 123, np.uint8)
+# Two pixel values in a row. A single number can also be part of a timestamp.
+PIXELS = re.compile(r"123[\s,]+123")
 
 
 @pytest.fixture
@@ -45,6 +48,7 @@ def test_file_is_json_and_console_is_readable(tmp_path: Path, console: io.String
 
 
 def test_logs_contain_no_image_or_query_text(tmp_path: Path, console: io.StringIO) -> None:
+    assert PIXELS.search(str(IMAGE)) and PIXELS.search(repr(IMAGE))
     setup_logging(tmp_path, console)
     log = logging.getLogger("aisc.test")
 
@@ -56,7 +60,7 @@ def test_logs_contain_no_image_or_query_text(tmp_path: Path, console: io.StringI
     )
 
     for output in ((tmp_path / "aisc.log").read_text(encoding="utf-8"), console.getvalue()):
-        assert "123" not in output
+        assert not PIXELS.search(output)
         assert "my secret" not in output
         assert "<array 2x2x3>" in output
 
