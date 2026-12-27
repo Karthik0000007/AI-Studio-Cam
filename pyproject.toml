@@ -44,8 +44,19 @@ aisc = "ai_studio_cam.cli:main"
 cpu = ["onnxruntime>=1.20,<2"]
 dev = [
     "mypy>=2.5,<3",
+    "psutil>=7,<8",
     "pytest>=9.2,<10",
     "ruff>=0.17.8,<0.18",
+]
+# Only for scripts/export_ly_clip.py. The app itself must never need PyTorch.
+ly-clip = [
+    "onnx>=1.18,<2",
+    "onnxscript>=0.5,<1",
+    "protobuf>=5,<8",
+    "timm>=1.0,<2",
+    "torch>=2.7,<3",
+    "torchvision>=0.22,<1",
+    "transformers>=4.56,<5",
 ]
 
 [build-system]
@@ -55,6 +66,15 @@ build-backend = "hatchling.build"
 [tool.uv]
 default-groups = ["cpu", "dev"]
 conflicts = [[{ group = "cpu" }, { extra = "gpu" }]]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ai_studio_cam"]
@@ -68,6 +88,7 @@ packages = ["src/ai_studio_cam"]
 only-include = ["src", "models/manifest.toml"]
 
 [tool.pytest.ini_options]
+pythonpath = ["scripts"]
 testpaths = ["tests"]
 addopts = ["--strict-config", "--strict-markers", "-m", "not model"]
 markers = ["model: needs the real models, run with: pytest -m model"]

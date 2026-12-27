@@ -14,8 +14,8 @@ from ai_studio_cam.domain.events import EventSelector
 from ai_studio_cam.runtime.embedding import Embedder
 from ai_studio_cam.runtime.memory_worker import MemoryWorker, Retention
 
-# Provisional: docs/EVALUATION.md explains how this value was chosen.
-WEAK_BELOW = 0.05
+# Provisional: measured on public photos, see docs/EVALUATION.md. It fits SigLIP2 only.
+WEAK_BELOW = 0.065
 
 
 def model_store(paths: Paths) -> ModelStore:

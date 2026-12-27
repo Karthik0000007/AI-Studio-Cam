@@ -17,9 +17,10 @@ sha256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 license = "MIT"
 
 # Search by meaning. The files come from one pinned commit of the repository.
+# The int8 image model finds far fewer pictures, see docs/EVALUATION.md.
 [siglip2_vision]
-url = "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_int8.onnx"
-sha256 = "0dd31785a2713f1113ef2272472165c69d580473dae38d7b47568ac587795e70"
+url = "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_fp16.onnx"
+sha256 = "a1959f7bd3993a607e48839f6d01e25b876fe76afda301b028b78eef68aabd95"
 license = "Apache-2.0"
 
 [siglip2_text]

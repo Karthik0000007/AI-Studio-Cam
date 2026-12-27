@@ -6,8 +6,8 @@ The goal is an app that watches a camera, saves a snapshot when the scene meanin
 changes, and answers questions such as "when did I last see my phone?" in English and
 Japanese, on an ordinary laptop with no cloud service.
 
-> **Status: pre-alpha.** Detection and saving memories work from the command line. Search and
-> the web interface do not exist in this version yet.
+> **Status: pre-alpha.** Detection, saving memories and search work from the command line. The
+> web interface does not exist in this version yet.
 
 ## What works today
 
@@ -16,6 +16,10 @@ Japanese, on an ordinary laptop with no cloud service.
 - `aisc run --memory` also saves a snapshot when an object appears or disappears, or when the
   scene changes, and records when each kind of object was last in view. Saving is off
   unless you turn it on.
+- `aisc search "..."` answers questions in English and Japanese, such as "Where is my phone?",
+  "昨日の机" or "What did you see 30 minutes ago?". It uses detected objects, times and a
+  model that compares pictures with words. [EVALUATION.md](docs/EVALUATION.md) shows how well
+  that works.
 - `aisc cameras` lists the cameras that deliver an image.
 - `aisc doctor` checks the data folder and the models, and suggests fixes.
 - `aisc models fetch` downloads the models and verifies their checksums. It is the only
@@ -26,7 +30,6 @@ Japanese, on an ordinary laptop with no cloud service.
 
 ## What is planned
 
-- Search by object, time and description, in English and Japanese
 - A local web interface
 - Optional push-to-talk voice search
 
@@ -49,7 +52,12 @@ uv run aisc run --source camera:0
 uv run aisc run --source file:clip.mp4
 ```
 
-Add `--memory` to save memories.
+Add `--memory` to save memories, then search them, also while the app is running:
+
+```shell
+uv run aisc search "Where is my cup?"
+uv run aisc search "コーヒーカップを探して"
+```
 
 Windows 11 and Ubuntu are the supported systems.
 

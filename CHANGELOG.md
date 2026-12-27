@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `aisc cameras` and `aisc run`, with YOLOX detection and automatic camera recovery
 - Visual memory with `aisc run --memory`: event-driven snapshots, pixelated faces, last-seen
   times, retention limits and recovery after a crash
+- `aisc search`, which answers questions in English and Japanese by object, time and meaning
+- A measured comparison of search models in `docs/EVALUATION.md`
 
 ### Changed
 - The project is being rebuilt as version 2.0 for Python 3.12 and 3.13, using uv
