@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/bench.py` and `docs/BENCHMARKS.md`, which measure the running app against fixed targets
 - A measured comparison of search models, the accuracy of both detectors and their known weak spots
   in `docs/EVALUATION.md`
+- `docs/PRIVACY_DESIGN.md`, `docs/THREAT_MODEL.md` and `docs/AI_SYSTEM_CARD.md`
 
 ### Fixed
 - ONNX Runtime no longer sends usage events to Microsoft, which its official builds do by default.

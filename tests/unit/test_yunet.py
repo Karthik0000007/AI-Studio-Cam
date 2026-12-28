@@ -74,3 +74,21 @@ def test_image_without_a_face_is_copied_unchanged(masker: YunetMasker) -> None:
     assert count == 0
     assert masked is not image
     assert np.array_equal(masked, image)
+
+
+@pytest.mark.model
+@pytest.mark.parametrize("face_height", [20, 60, 200, 400, 600])
+def test_far_and_near_faces_are_found(
+    masker: YunetMasker, fixtures: Path, face_height: int
+) -> None:
+    """The range that docs/PRIVACY_DESIGN.md names, at the default size of the camera picture."""
+    portrait = cv2.imread(str(fixtures / "astronaut.png"))
+    centre_x, centre_y, height = 223, 120, 113  # of the face in the portrait
+    scale = face_height / height
+    move = np.array([[scale, 0, 640 - scale * centre_x], [0, scale, 360 - scale * centre_y]])
+    image = cv2.warpAffine(portrait, move, (1280, 720), flags=cv2.INTER_AREA)
+
+    masked, count = masker.mask(image)
+
+    assert count >= 1
+    assert (masked[355:365, 635:645] != image[355:365, 635:645]).any()
