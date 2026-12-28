@@ -1,0 +1,15 @@
+# Queries for the own evaluation set. The photos stay on your computer, in the ignored
+# folder evaluation-photos/. Only this file and the results are committed.
+#
+# Take at least 60 photos of desks without people, then write 20 queries per language.
+# List every photo that is a right answer. For example:
+#
+# [[query]]
+# language = "en"
+# text = "red pen on a notebook"
+# photos = ["desk-012.jpg", "desk-031.jpg"]
+#
+# [[query]]
+# language = "ja"
+# text = "ノートの上の赤いペン"
+# photos = ["desk-012.jpg", "desk-031.jpg"]

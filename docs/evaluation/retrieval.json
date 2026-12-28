@@ -1,0 +1,71 @@
+{
+  "machine": "12th Gen Intel(R) Core(TM) i5-12500H (12 cores, 16 threads), 8 GB RAM, Windows 11",
+  "sets": {
+    "public": {
+      "siglip2": {
+        "encoder": "siglip2-base-patch16-224-fp16-int8",
+        "pictures": 500,
+        "languages": {
+          "en": {
+            "queries": 500,
+            "recall_at_1": 0.73,
+            "recall_at_5": 0.948,
+            "mrr": 0.82455681703917
+          },
+          "ja": {
+            "queries": 500,
+            "recall_at_1": 0.316,
+            "recall_at_5": 0.604,
+            "mrr": 0.4493885303256981
+          }
+        },
+        "weak_below": {
+          "threshold": 0.06473443657159805,
+          "relevant_above": 0.936,
+          "others_below": 0.9506292585170341
+        },
+        "image_ms": {
+          "p50": 105.95515000022715,
+          "p95": 122.53737999926668
+        },
+        "text_ms": {
+          "p50": 19.873500000358035,
+          "p95": 26.2410499996804
+        },
+        "peak_ram_mb": 1075.4921875
+      },
+      "ly_clip": {
+        "encoder": "clip-japanese-base-v2-int8",
+        "pictures": 500,
+        "languages": {
+          "en": {
+            "queries": 500,
+            "recall_at_1": 0.502,
+            "recall_at_5": 0.806,
+            "mrr": 0.6343510085641589
+          },
+          "ja": {
+            "queries": 500,
+            "recall_at_1": 0.69,
+            "recall_at_5": 0.922,
+            "mrr": 0.7871010279855596
+          }
+        },
+        "weak_below": {
+          "threshold": 0.2715834081172943,
+          "relevant_above": 0.952,
+          "others_below": 0.9564809619238477
+        },
+        "image_ms": {
+          "p50": 99.04939999978524,
+          "p95": 118.38826500006688
+        },
+        "text_ms": {
+          "p50": 10.40860000102839,
+          "p95": 22.398200000225184
+        },
+        "peak_ram_mb": 583.54296875
+      }
+    }
+  }
+}

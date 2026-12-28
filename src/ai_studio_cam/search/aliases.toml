@@ -1,0 +1,39 @@
+# Words people use for the classes the detector knows. Longer words are matched first.
+# English words also match with a plural "s" or "es". The English name of every class
+# is added automatically, except "orange", which is more often a colour.
+
+[classes."cell phone"]
+en = ["phone", "smartphone", "mobile", "mobile phone"]
+ja = ["スマホ", "スマートフォン", "携帯", "携帯電話"]
+
+[classes.laptop]
+en = ["notebook pc"]
+ja = ["ノートパソコン", "ノートpc", "ラップトップ"]
+
+[classes.book]
+ja = ["本", "書籍"]
+
+[classes.bottle]
+en = ["water bottle"]
+ja = ["ボトル", "ペットボトル", "水筒"]
+
+[classes.cup]
+en = ["mug"]
+ja = ["カップ", "コップ", "マグカップ"]
+
+[classes.keyboard]
+ja = ["キーボード"]
+
+[classes.mouse]
+en = ["mice"]
+ja = ["マウス"]
+
+[classes.remote]
+en = ["remote control"]
+ja = ["リモコン"]
+
+# The detector has no class for these, so they are searched by appearance. They are listed
+# so that, for example, "notebook" is not taken for part of another word.
+[visual]
+en = ["notebook", "pen", "stapler", "glasses", "keys", "key"]
+ja = ["ノート", "ペン", "ホッチキス", "眼鏡", "鍵"]

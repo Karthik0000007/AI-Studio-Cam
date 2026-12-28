@@ -1,281 +1,160 @@
-# AI Studio Cam 🎥🧠
+# AI Studio Cam
 
-A real-time AI-powered memory system that sees, understands, and remembers your environment using computer vision, voice interface, and large language models.
+[日本語](docs/README.ja.md)
 
-## ✨ Features
+An app that remembers what your camera saw. Ask "When did I last see my phone?" in English or
+Japanese and get the time and the picture. It runs on an ordinary laptop, without a graphics card,
+an account or a cloud service.
 
-- **🎯 Dual Model Support**: Switch between YOLO (general objects) and Custom CNN (trained on your data)
-- **🧠 Visual Memory**: CLIP-based embeddings with FAISS search for visual memory
-- **🎤 Voice Interface**: Speech recognition and text-to-speech for natural interaction
-- **📊 Real-time Detection**: Live camera feed with object detection and classification
-- **💾 Persistent Memory**: Local storage with optional MongoDB cloud backup
-- **🔧 Easy Configuration**: Interactive setup and runtime model switching
-- **📈 Training Pipeline**: Complete CNN training with hyperparameter tuning
+![A tour of the app in 13 steps: start the camera, turn on saving, ask where the cup is, delete everything](docs/screenshots/demo-en.webp)
 
-## 🚀 Quick Start
+*76 seconds, recorded from the real app. Two public photos play as the camera.*
 
-### Installation
-```bash
-# Clone the repository
-git clone https://github.com/yourusername/ai-studio-cam.git
-cd ai-studio-cam
+> **Status: release candidate.** Everything below works and is tested on Windows 11 and Ubuntu with
+> videos as the camera. Still to be checked: an hour with a real camera, voice with real speakers, and
+> NVIDIA graphics cards.
 
-# Install dependencies
-pip install -r requirements.txt
+## What it does
 
-# Run the application
-python main.py
+- **Live view:** finds 80 kinds of everyday objects in the picture of the camera.
+- **Memories:** saves a picture when an object appears or disappears or the scene changes, and
+  remembers when each kind of object was last in view. Saving is off until you turn it on.
+- **Questions** in English and Japanese, about objects, times and what a picture looked like.
+- **Voice**, optional: ask the same questions by speaking. Speech is turned into text on your computer.
+- **Privacy:** pixelates faces before saving, deletes memories after 7 days, and lets you export or
+  delete everything. A sign always shows whether the camera is on and saving.
+
+| English | Japanese |
+|---|---|
+| `When did I last see my phone?` | `スマホを最後に見たのはいつ？` |
+| `Find the red cup` | `赤いカップを探して` |
+| `What happened yesterday?` | `昨日何があった？` |
+| `What did you see 30 minutes ago?` | `30分前に何を見た？` |
+| `What do you see?` | `今、何が見えますか。` |
+
+![The live view with a cup, two spoons and a table marked](docs/screenshots/live-en.png)
+
+## Install
+
+You need Windows 11 or Ubuntu, a camera, about 1.5 GB of free space, [Git](https://git-scm.com/),
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and
+[Node.js](https://nodejs.org/) 22.12 or newer. uv installs Python by itself if necessary.
+
+```shell
+git clone https://github.com/Karthik0000007/AI-Studio-Cam.git
+cd AI-Studio-Cam
+uv sync
+uv run aisc models fetch
+cd web
+npm ci
+npm run build
+cd ..
+uv run aisc serve
 ```
 
-### Basic Usage
-```bash
-# Start with default YOLO model
-python main.py
+`aisc models fetch` downloads about 500 MB and verifies it. The last command opens the app in your
+browser. From then on, only that command is needed. Stop the app with Ctrl+C.
 
-# Train a custom CNN model
-python main.py --train
+1. Press **Start camera**.
+2. Turn on **Save memories** and read what is saved.
+3. Put a cup or your phone in front of the camera for a few seconds, then take it away.
+4. Open **Memories** and ask where it is.
 
-# Configure models interactively
-python main.py --config
+If something does not work, this checks every part and suggests what to do:
 
-# Start with CNN model
-python main.py --model cnn
+```shell
+uv run aisc doctor --camera
 ```
 
-## �� Runtime Controls
+### Voice
 
-### Keyboard Shortcuts
+This adds about 310 MB of speech models. Then open **Memories** and press **Ask by voice**.
 
-| Key | Action | Description |
-|-----|--------|-------------|
-| `v` | Voice input | Activate voice recognition for hands-free interaction |
-| `q` | Quit application | Safely exit the application and save memory |
-| `s` | Switch models | Toggle between YOLO ↔ CNN models during runtime |
-| `d` | Detailed predictions | Show detailed CNN predictions with confidence scores (CNN mode only) |
-| `c` | Change confidence | Adjust confidence threshold for CNN detections (CNN mode only) |
-| `m` | Memory stats | Display current memory statistics and usage |
-| `r` | Recent snapshots | Show recent snapshots from the last few minutes |
-| `f` | Find object | Search for when a specific object was last seen |
-| `t` | Take snapshot | Manually capture a snapshot (bypasses interval) |
-| `h` | Help | Display this help menu and available commands |
-
-### Voice Commands
-
-| Command | Action | Example |
-|---------|--------|---------|
-| **"What do you see?"** | Current view analysis | Get description of current camera view |
-| **"When did you last see [object]?"** | Object recall | "When did you last see a phone?" |
-| **"What did you see [time] ago?"** | Time-based recall | "What did you see 30 seconds ago?" |
-| **"Show me something similar to [description]"** | Semantic search | "Show me something similar to a red cup" |
-| **"Take a snapshot"** | Manual capture | Capture current frame immediately |
-| **"Switch to [model]"** | Model switching | "Switch to CNN" or "Switch to YOLO" |
-| **"Memory status"** | System info | Get current memory and system status |
-| **"Clear memory"** | Reset memory | Clear all stored snapshots and embeddings |
-| **"Search for [object]"** | Object search | "Search for all images with a laptop" |
-
-### Interactive Features
-
-#### Model Switching (`s`)
-- **YOLO Mode**: General object detection with 80+ COCO classes
-- **CNN Mode**: Specialized classification with custom-trained classes
-- **Real-time**: Switch without restarting the application
-- **Preserves**: Current camera settings and memory state
-
-#### Confidence Adjustment (`c`)
-- **Range**: 0.1 to 0.9 (10% to 90%)
-- **Default**: 0.5 (50%)
-- **Effect**: Higher = fewer but more confident detections
-- **Real-time**: Changes apply immediately to next frame
-
-#### Detailed Predictions (`d`)
-- **CNN Mode Only**: Shows top-3 predictions with confidence scores
-- **Visual Overlay**: Displays predictions on camera feed
-- **Real-time**: Updates with each frame
-- **Format**: "Class: Confidence%" (e.g., "laptop: 87.3%")
-
-#### Memory Management
-- **Automatic Snapshots**: Every 15 seconds (configurable)
-- **Manual Snapshots**: Press `t` for immediate capture
-- **Memory Stats**: Press `m` for usage information
-- **Object Search**: Press `f` to find specific objects
-- **Recent View**: Press `r` for recent snapshots
-
-### Camera Controls
-
-| Action | Description | Default |
-|--------|-------------|---------|
-| **Resolution** | Camera resolution | 1280x720 |
-| **FPS** | Frame rate | Camera default |
-| **Index/Source** | Camera device index or path | `0` or `/dev/video42` |
-| **Auto-focus** | Focus adjustment | Camera default |
-
-### Memory System Controls
-
-| Feature | Description | Default |
-|---------|-------------|---------|
-| **Snapshot Interval** | Time between auto-snapshots | 15 seconds |
-| **Storage Location** | Local memory folder | `memory/` |
-| **Cloud Backup** | MongoDB Atlas integration | Optional |
-| **Embedding Model** | CLIP ViT-B-32 | OpenAI pretrained |
-| **Search Engine** | FAISS vector search | L2 distance |
-
-### Performance Controls
-
-| Setting | Description | Impact |
-|---------|-------------|--------|
-| **Confidence Threshold** | Detection sensitivity | Speed vs. Accuracy |
-| **Camera Resolution** | Frame size | Processing speed |
-| **Model Type** | YOLO vs. CNN | Detection vs. Classification |
-| **Memory Cleanup** | Periodic cleanup | Storage vs. Performance |
-
-### Emergency Controls
-
-| Action | Description | Use Case |
-|---------|-------------|----------|
-| **Force Quit** | `Ctrl+C` in terminal | Application unresponsive |
-| **Memory Reset** | Voice command "clear memory" | Start fresh |
-| **Model Reload** | Restart application | Model corruption |
-| **Camera Reset** | Restart application | Camera issues |
-
-## 📁 Project Structure
-
-```
-AI Studio Cam/
-├── core/           # Core modules (camera, memory, voice)
-├── config/         # Configuration management
-├── training/       # CNN training pipeline
-├── data/          # Data handling utilities
-├── models/        # Trained models
-├── memory/        # Visual memory storage
-├── tests/         # Test files
-└── main.py        # Main application entry point
+```shell
+uv sync --extra voice
+uv run --extra voice aisc models fetch --voice
+uv run --extra voice aisc serve
 ```
 
-## 🤖 Model Types
+The app listens only between two presses of the button, for at most 10 seconds. Voice can turn the
+camera off, but it can never delete anything.
 
-### YOLO Model
-- **Purpose**: General object detection
-- **Classes**: 80+ COCO classes (person, car, phone, etc.)
-- **Speed**: ~45-70ms per frame
-- **Use Case**: General-purpose object detection
+### Without the browser
 
-### Custom CNN Model
-- **Purpose**: Specialized classification
-- **Classes**: 10 custom classes (book, bottle, chair, cup, keyboard, laptop, mouse, pen, phone, remote)
-- **Training**: Automated with hyperparameter tuning
-- **Use Case**: High accuracy on specific objects
-
-## 🎯 Training Your CNN
-
-```bash
-# Start training with hyperparameter optimization
-python main.py --train
+```shell
+uv run aisc cameras
+uv run aisc run --source camera:0 --memory
+uv run aisc search "Where is my cup?"
 ```
 
-### Training Features
-- **Automated HP Tuning**: Uses Optuna for optimization
-- **Data Augmentation**: Rotation, flip, color jitter, etc.
-- **Multiple Architectures**: Custom CNN and ResNet-based
-- **Comprehensive Evaluation**: Accuracy, confusion matrix, training plots
-- **Model Persistence**: Saves best models with metadata
+`aisc run` prints one JSON line per result. A video works as the source too, for example
+`--source file:clip.mp4`.
 
-## 🔧 Configuration
+### Settings
 
-### Interactive Configuration
-```bash
-python main.py --config
-```
+Privacy, language and time zone are in the app. Everything else, such as the camera, the faster
+detector or the data folder, is set with environment variables, which are listed in
+[.env.example](.env.example).
 
-### Manual Configuration
-Edit `config/model_config.json`:
-```json
-{
-  "active_model": "yolo",
-  "yolo_config": {
-    "model_path": "models/yolov8n.pt",
-    "confidence": 0.25
-  },
-  "cnn_config": {
-    "model_path": null,
-    "confidence": 0.5,
-    "auto_load_latest": true
-  }
-}
-```
+For NVIDIA graphics cards, see [BENCHMARKS.md](docs/BENCHMARKS.md#graphics-card).
 
-## 🎤 Voice Commands
+## How fast and how good it is
 
-- **"What do you see?"** - Current view
-- **"When did you last see a [object]?"** - Object recall
-- **"What did you see 30 seconds ago?"** - Time-based recall
-- **"Show me something similar to [description]"** - Semantic search
+Measured on a laptop with an Intel Core i5-12500H and 8 GB of memory, without a graphics card. A video
+was playing as the camera, for one minute, with 10,000 saved memories.
 
-## 📊 Memory System
+| Detector | Pictures per second | Camera to screen, p95 | Search, p95 | Memory, peak | Right / found |
+|---|---|---|---|---|---|
+| `yolox_s` | 12 | 134 ms | 149 ms | 861 MB | 75% / 56% |
+| `yolox_tiny` | 30 | 61 ms | 132 ms | 975 MB | 76% / 45% |
 
-- **Visual Embeddings**: CLIP-based image embeddings
-- **Vector Search**: FAISS for fast similarity search
-- **Persistent Storage**: Local JSON + FAISS index
-- **Cloud Backup**: Optional MongoDB Atlas integration
-- **Automatic Snapshots**: Every 15 seconds (configurable)
+*p95: 95% of the measurements were faster. Right: the share of detections that are correct. Found:
+the share of objects that were detected. Both on 500 public photos.*
 
-## 🛠️ Development
+When searching by description among 500 public photos, the right one was in the first five for 95%
+of the English and 60% of the Japanese sentences. The methods and all numbers are in
+[BENCHMARKS.md](docs/BENCHMARKS.md) and [EVALUATION.md](docs/EVALUATION.md).
 
-### Project Installation
-```bash
-# Development installation
-pip install -e .
+## Limits
 
-# With development dependencies
-pip install -e .[dev]
+- **It misses things**, above all small or half-covered objects. "Not seen" does not mean "was not
+  there".
+- **It knows kinds of objects**, not whose they are. A notebook or a pen can only be found by
+  description.
+- **Japanese descriptions** work less well than English ones. Questions about known objects are not
+  affected.
+- **Some faces are not pixelated**, above all small, turned or covered ones.
+- **Nothing is encrypted, and there is no password.** Turn on the disk encryption of your system. Do not
+  run the app on a computer that you share with people you do not trust.
+- **It is not for watching people**, for security or for safety.
 
-# With GPU support
-pip install -e .[gpu]
-```
+## Your data
 
-## 📋 Requirements
+Everything stays on your computer. Only `aisc models fetch` uses the network, and other websites
+cannot reach the app. Details:
 
-- **Python**: 3.8+
-- **GPU**: Optional (CUDA support)
-- **Camera**: Webcam or USB camera
-- **Microphone**: For voice input
-- **Storage**: ~2GB for models and memory
+- [Privacy design](docs/PRIVACY_DESIGN.md): what is saved, where, for how long, and the law in Japan
+- [Threat model](docs/THREAT_MODEL.md): who could get at your memories, and what stops them
+- [AI system card](docs/AI_SYSTEM_CARD.md): the models, their quality and their failures
 
-## 🔍 Troubleshooting
+To remove the app, use **Delete everything** in Settings, then delete the data folder shown there and
+this folder.
 
-### Common Issues
-1. **Camera not found**: Check camera source (`AI_STUDIO_CAM_CAMERA_INDEX`), prefer `/dev/video42` on Linux virtual cam setups
-2. **CUDA errors**: Install appropriate PyTorch version
-3. **Audio issues**: Install PyAudio dependencies
-4. **MongoDB errors**: Disable in config or fix connection
+## How it works
 
-### Performance Tips
-- Use GPU for faster inference
-- Adjust confidence thresholds
-- Reduce camera resolution if needed
-- Clear memory folder periodically
+One Python process reads the camera, finds objects with YOLOX and stores memories in SQLite. SigLIP2
+compares pictures with words. The web interface is made with React. [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+explains the parts and links to the reasons behind the main decisions.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the tests and change the code.
 
-## 📈 Performance
+## Credits
 
-| Model | Speed | Accuracy | Use Case |
-|-------|-------|----------|----------|
-| YOLO | 45-70ms | General | Broad object detection |
-| Custom CNN | 30-50ms | High | Specific object classification |
+- Version 0.1 includes work by Hemanth Damineni, whose copyright notice is kept in the licence.
+- Version 2.0 is a new implementation by Sairam Karthik Malladi.
+- The models are by Megvii (YOLOX), Shiqi Yu and others (YuNet), Google (SigLIP2), OpenAI (Whisper) and
+  Reazon Human Interaction Lab (ReazonSpeech).
 
-## 🤝 Contributing
+## Licence
 
-1. Fork the repository
-2. Create feature branch
-3. Make changes
-4. Add tests
-5. Submit pull request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 🙏 Acknowledgments
-
-- **YOLO**: Ultralytics YOLOv8
-- **CLIP**: OpenAI CLIP model
-- **FAISS**: Facebook AI Similarity Search
-- **Whisper**: OpenAI Whisper for speech recognition
+[MIT](LICENSE). The libraries and models have their own licences, which are listed in
+[THIRD_PARTY.md](docs/THIRD_PARTY.md).

@@ -1,81 +1,66 @@
-# Contributing to AI Studio Cam
+# Contributing
 
-Thank you for your interest in contributing to AI Studio Cam! This document provides guidelines for contributing to the project.
+Please open an issue before starting work on a feature. [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+explains how the parts fit together.
 
-## Getting Started
+## Set up
 
-1. Fork the repository
-2. Clone your fork: `git clone https://github.com/yourusername/ai-studio-cam.git`
-3. Create a virtual environment: `python -m venv venv && source venv/bin/activate`
-4. Install dependencies: `pip install -r requirements.txt`
-5. Install dev dependencies: `pip install -e ".[dev]"`
+Install [uv](https://docs.astral.sh/uv/), then run:
 
-## Development Setup
-
-### Using pixi (recommended)
-```bash
-pixi install
-pixi run python main.py
+```shell
+uv sync
+uv run python scripts/check.py
 ```
 
-### Using pip
-```bash
-pip install -r requirements.txt
-pip install -e ".[dev]"
-python main.py
+The check script runs Ruff (lint and format), mypy in strict mode and pytest. It must
+pass before a change is ready.
+
+The web interface is in `web/` and needs [Node.js](https://nodejs.org/) 22.12 or newer:
+
+```shell
+cd web
+npm ci
+npm run build
+npm test
+npx playwright install chromium
+npm run e2e
 ```
 
-## Code Style
+The last command tests the whole app in a browser, with a video as the camera, so it needs the
+models (`uv run aisc models fetch`). For quick changes, run `uv run aisc serve --no-browser` and
+`npm run dev` side by side. All text belongs in `web/locales/`, in both languages.
 
-- Follow PEP 8 guidelines
-- Use type hints where appropriate
-- Line length: 100 characters
-- Use black for formatting: `black .`
-- Use flake8 for linting: `flake8 .`
+If you change the API, update the types with `uv run python scripts/openapi.py` and then
+`npm run types` in `web/`.
 
-## Testing
+The pictures and demos of the README are taken from the running app. To renew them, run this in `web/`
+in Git Bash or on Ubuntu, and look at the result before you commit it:
 
-Run tests with pytest:
-```bash
-pytest
+```shell
+SCREENSHOTS=../docs/screenshots npm run e2e
+DEMO=../.aisc-data/demo npx playwright test demo.spec.ts
+cd ..
+uv run python web/e2e/make_demo.py .aisc-data/demo/en docs/screenshots/demo-en.webp
+uv run python web/e2e/make_demo.py .aisc-data/demo/ja docs/screenshots/demo-ja.webp
 ```
 
-Run with coverage:
-```bash
-pytest --cov=core --cov=training
-```
+## Making a change
 
-All new features should include tests.
+1. Write a failing test, then the code that makes it pass.
+2. Do not weaken a test or threshold to make it pass.
+3. Give every new dependency an upper version bound and commit the updated `uv.lock`.
+4. Use [Conventional Commits](https://www.conventionalcommits.org/), for example
+   `fix: keep the newest frame`.
 
-## Pull Request Process
+## Rules for the code
 
-1. Create a feature branch: `git checkout -b feature/your-feature`
-2. Make your changes
-3. Add tests for new functionality
-4. Ensure all tests pass: `pytest`
-5. Update documentation if needed
-6. Submit a pull request
+- Code must work on both Windows and Ubuntu.
+- `src/ai_studio_cam/domain/` imports only the standard library and numpy.
+- PyTorch, Ultralytics, Lightning, Transformers and PyMongo are not runtime dependencies.
+- Dependencies and models need a permissive licence such as MIT, BSD or Apache-2.0.
+- Never commit camera images, audio, databases, model weights or `.env` files.
 
-## Commit Message Format
+## Reporting a problem
 
-Use conventional commits:
-- `feat:` new feature
-- `fix:` bug fix
-- `docs:` documentation changes
-- `refactor:` code refactoring
-- `test:` adding or updating tests
-- `chore:` maintenance tasks
-
-## Reporting Issues
-
-When reporting issues, please include:
-- Python version
-- Operating system
-- Camera type (if applicable)
-- Steps to reproduce
-- Expected behavior
-- Actual behavior
-
-## Code of Conduct
-
-Be respectful and constructive in all interactions.
+Include your operating system, Python version, the steps to reproduce the problem, and
+what you expected. Do not attach private camera images.

@@ -1,31 +1,65 @@
+# Python
 __pycache__/
+*.py[cod]
+.venv/
 venv/
 env/
-ai-studio-env
-memory/
-snapshots/
-dataset/
-coco_dataset/
-tests/__pycache__/
-**/__pycache__/
+/build/
+/dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Web
+node_modules/
+/web/dist/
+/web/test-results/
+/web/playwright-report/
+
+# Personal data: never commit camera images, audio or databases
+/memory/
+/.aisc-data/
+/snapshots/
+/evaluation-photos/
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[hH][eE][iI][cC]
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.faiss
 *.log
 
-# Local agent metadata
-.commandcode/
+# Model weights and datasets
+*.onnx
+*.pt
+*.pth
+*.safetensors
+/checkpoints/
+/dataset/
+/coco_dataset/
 
-# Local secrets
+# Secrets
 .env
 .env.*
 !.env.example
-*.rar
 
-# Local editor settings
+# Local tools
 .vscode/
-
-# pixi environments
-.pixi/*
-!.pixi/config.toml
-
-# Local training artifacts
-models/*.pth
-checkpoints/
+.idea/
+.pixi/
+.commandcode/
+.superpowers/
+*.rar

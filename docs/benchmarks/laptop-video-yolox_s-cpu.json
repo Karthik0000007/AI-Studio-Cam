@@ -1,0 +1,42 @@
+{
+  "name": "laptop-video-yolox_s-cpu",
+  "date": "2026-12-27",
+  "machine": "12th Gen Intel(R) Core(TM) i5-12500H (12 cores, 16 threads), 8 GB RAM, Windows 11",
+  "gpu": null,
+  "power": "mains",
+  "versions": {
+    "python": "3.12.16",
+    "onnxruntime": "1.32.0",
+    "opencv": "5.1.0",
+    "faiss": "1.16.1"
+  },
+  "source": "video",
+  "detector": "yolox_s",
+  "provider": "cpu",
+  "minutes": 1.0,
+  "memories": 10000,
+  "results": 722,
+  "fps": 12.0,
+  "dropped_frames": 1069,
+  "inference_ms": {
+    "p50": 80.8,
+    "p95": 107.4
+  },
+  "display_ms": {
+    "p50": 104.9,
+    "p95": 134.2
+  },
+  "search_ms": {
+    "p50": 77.2,
+    "p95": 148.9
+  },
+  "ram_mb": {
+    "start": 817,
+    "end": 861,
+    "peak": 861
+  },
+  "reserved_mb": {
+    "start": 3559,
+    "end": 3572
+  }
+}

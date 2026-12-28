@@ -1,0 +1,12 @@
+# What is on your own photos, to measure the detector in different light. The photos stay on
+# your computer, in the ignored folder evaluation-photos/. Only this file and the results are
+# committed.
+#
+# List every photo with its light ("bright", "dim" or "backlit") and all the objects of this list
+# that you can see: backpack, book, bottle, cell phone, chair, cup, keyboard, laptop, mouse,
+# remote, scissors, tv. A monitor is a "tv". For example:
+#
+# [[photo]]
+# file = "desk-012.jpg"
+# light = "dim"
+# objects = ["cup", "laptop", "mouse"]
