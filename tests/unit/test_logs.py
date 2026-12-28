@@ -2,7 +2,6 @@ import io
 import json
 import logging
 import re
-from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -16,15 +15,8 @@ PIXELS = re.compile(r"123[\s,]+123")
 
 
 @pytest.fixture
-def console() -> Iterator[io.StringIO]:
-    root = logging.getLogger()
-    handlers, level = root.handlers[:], root.level
-    yield io.StringIO()
-    for handler in root.handlers:
-        if handler not in handlers:
-            handler.close()
-    root.handlers[:] = handlers
-    root.setLevel(level)
+def console() -> io.StringIO:
+    return io.StringIO()
 
 
 def read_records(folder: Path) -> list[dict[str, object]]:

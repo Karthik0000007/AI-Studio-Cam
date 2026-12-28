@@ -51,15 +51,25 @@ def test_video_describes_itself(clip: Path) -> None:
     assert (info.width, info.height, info.fps) == (64, 48, 10)
 
 
-def test_realtime_video_waits_between_frames(clip: Path) -> None:
+def test_realtime_video_waits_between_frames(clip: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 100.0
     waits: list[float] = []
-    source = VideoFileSource(clip, realtime=True, sleep=waits.append)
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        waits.append(seconds)
+        now += seconds
+
+    monkeypatch.setattr("time.monotonic", lambda: now)
+    source = VideoFileSource(clip, realtime=True, sleep=sleep)
     source.open()
-    for _ in range(3):
-        source.read()
+    source.read()
+    source.read()
+    now += 0.03  # Something else took time, so the next wait is shorter.
+    source.read()
     source.close()
 
-    assert waits[-1] == pytest.approx(0.2, abs=0.09)
+    assert waits == pytest.approx([0.1, 0.07])
 
 
 @pytest.mark.parametrize("name", ["missing.mp4", "broken.mp4"])
