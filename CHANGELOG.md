@@ -5,7 +5,7 @@ All notable changes to AI Studio Cam will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0rc1] - 2026-12-28
 
 ### Added
 - New `ai_studio_cam` package with an `aisc --version` command
@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AISC_PROVIDER=cuda` reports missing NVIDIA libraries instead of silently using the processor
 
 ### Changed
-- The project is being rebuilt as version 2.0 for Python 3.12 and 3.13, using uv
+- Version 2.0 is a complete rebuild for Python 3.12 and 3.13, using uv
 - Hatchling replaces the broken build configuration
 
 ### Removed

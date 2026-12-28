@@ -14,7 +14,7 @@ conflicts = [[
 
 [[package]]
 name = "ai-studio-cam"
-version = "2.0.0a0"
+version = "2.0.0rc1"
 source = { editable = "." }
 default-groups = ["cpu", "dev"]
 dependencies = [

@@ -1,6 +1,6 @@
 [project]
 name = "ai-studio-cam"
-version = "2.0.0a0"
+version = "2.0.0rc1"
 description = "Local-first visual memory: remembers what a camera saw and answers questions about it"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
@@ -12,7 +12,7 @@ authors = [
 ]
 keywords = ["computer-vision", "object-detection", "local-first", "visual-search"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Operating System :: Microsoft :: Windows :: Windows 11",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.12",

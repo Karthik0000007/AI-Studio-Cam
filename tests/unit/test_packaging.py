@@ -91,7 +91,7 @@ def outer_imports(source: str, package: str = "ai_studio_cam.domain") -> list[st
 def test_package_imports() -> None:
     import ai_studio_cam
 
-    assert ai_studio_cam.__version__ == "2.0.0a0"
+    assert ai_studio_cam.__version__ == "2.0.0rc1"
 
 
 def test_version_option_prints_only_the_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -101,7 +101,7 @@ def test_version_option_prints_only_the_version(capsys: pytest.CaptureFixture[st
         main(["--version"])
 
     assert exit_info.value.code == 0
-    assert capsys.readouterr().out == "2.0.0a0\n"
+    assert capsys.readouterr().out == "2.0.0rc1\n"
 
 
 def test_cli_without_arguments_shows_help(capsys: pytest.CaptureFixture[str]) -> None:
@@ -241,5 +241,5 @@ def test_build_contains_only_the_package(tmp_path: Path) -> None:
     assert "ai_studio_cam/cli.py" in wheel_names
     assert {name.split("/")[0] for name in wheel_names} == {
         "ai_studio_cam",
-        "ai_studio_cam-2.0.0a0.dist-info",
+        "ai_studio_cam-2.0.0rc1.dist-info",
     }
