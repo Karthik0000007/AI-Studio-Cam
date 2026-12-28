@@ -123,6 +123,21 @@ def test_without_speech_the_model_is_not_asked(samples: Samples) -> None:
     voice.stop()
 
 
+@pytest.mark.parametrize(("language", "seconds"), [("ja", 1.8), ("en", 7)])
+def test_silence_is_removed_for_the_model_that_needs_it(language: Language, seconds: float) -> None:
+    """The Japanese model leaves out the end of a sentence if there is silence after it."""
+    loader = FakeLoader()
+    voice = make(loader)
+    silence = np.zeros(3 * SAMPLE_RATE, np.float32)
+
+    voice.transcribe(np.concatenate([silence, SPEECH, silence]), language)
+
+    heard = loader.heard[0]
+    assert len(heard) == pytest.approx(seconds * SAMPLE_RATE, abs=0.2 * SAMPLE_RATE)
+    assert (heard**2).sum() == pytest.approx((SPEECH**2).sum(), rel=0.01)
+    voice.stop()
+
+
 def test_a_long_recording_is_cut() -> None:
     loader = FakeLoader()
     voice = make(loader)

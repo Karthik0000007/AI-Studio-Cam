@@ -51,11 +51,28 @@ class Alias:
 
 
 def parse(text: str, now: datetime, tz: tzinfo) -> ParsedQuery:
-    normal = (
-        unicodedata.normalize("NFKC", text).lower().replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
-    )
+    normal = _lower(text)
     time_range, rest = _take_time(normal, now, tz)
     return ParsedQuery(_intent(rest, time_range), _objects(rest), time_range, _free_text(rest))
+
+
+def _lower(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).lower()
+    return text.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
+
+
+def _strip(text: str) -> str:
+    return " ".join(text.split()).strip(" ,.?!。、！？")
+
+
+def normalise(text: str) -> str:
+    """Return a sentence in lower case, without the punctuation around it."""
+    return _strip(_lower(text))
+
+
+def asks_to_find(sentence: str) -> bool:
+    """Whether a normalised sentence is a request such as "show me", not only words."""
+    return bool(_EN_REQUEST.search(sentence) or _JA_REQUEST.search(sentence))
 
 
 # --- Objects ---------------------------------------------------------------------------
@@ -248,9 +265,9 @@ def _intent(text: str, time_range: TimeRange | None) -> Intent:
 def _free_text(text: str) -> str:
     if _RECAP.search(text) or _CURRENT_VIEW.search(text):
         return ""
-    text = " ".join(text.split()).strip(" ,.?!。、！？")
+    text = _strip(text)
     text = _EN_REQUEST.sub("", text).strip()
     text = _EN_OWNER.sub("", text)
     text = _EN_END.sub("", text).strip()
     text = _JA_OWNER.sub("", text)
-    return _JA_REQUEST.sub("", text).strip(" ,.?!。、！？")
+    return _strip(_JA_REQUEST.sub("", text))

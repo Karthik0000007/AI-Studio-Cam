@@ -62,13 +62,16 @@ def test_spoken_question_is_understood_like_typed_text(
     expected = parse(SENTENCES[language, name], NOW, UTC)
 
     for file in files:
-        query = parse(voice.transcribe(read(file), language), NOW, UTC)
+        # People do not start to speak at once, nor stop recording at once.
+        for before, after in ((0, 0), (1, 3)):
+            samples = np.pad(read(file), (before * SAMPLE_RATE, after * SAMPLE_RATE))
+            query = parse(voice.transcribe(samples, language), NOW, UTC)
 
-        assert (query.intent, query.objects, query.time_range) == (
-            expected.intent,
-            expected.objects,
-            expected.time_range,
-        ), file.name
+            assert (query.intent, query.objects, query.time_range) == (
+                expected.intent,
+                expected.objects,
+                expected.time_range,
+            ), file.name
 
 
 def read(path: Path) -> Samples:

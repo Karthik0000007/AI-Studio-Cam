@@ -182,6 +182,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask By Voice
+         * @description Take a recording: one channel, 16,000 values per second, 16 bits, little-endian.
+         */
+        post: operations["ask_by_voice_api_v1_voice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings": {
         parameters: {
             query?: never;
@@ -450,6 +470,18 @@ export interface components {
             memories: number;
             /** Bytes */
             bytes: number;
+        };
+        /**
+         * VoiceAction
+         * @enum {string}
+         */
+        VoiceAction: "search" | "pause_camera" | "confirm_delete_all" | "unknown";
+        /** VoiceAnswer */
+        VoiceAnswer: {
+            /** Transcript */
+            transcript: string;
+            action: components["schemas"]["VoiceAction"];
+            search: components["schemas"]["SearchAnswer"] | null;
         };
         /** FrameMessage */
         FrameMessage: {
@@ -940,6 +972,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchAnswer"];
+                };
+            };
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorInfo"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorInfo"];
+                };
+            };
+        };
+    };
+    ask_by_voice_api_v1_voice_post: {
+        parameters: {
+            query: {
+                language: "en" | "ja";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceAnswer"];
                 };
             };
             /** @description Client Error */

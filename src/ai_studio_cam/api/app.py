@@ -31,6 +31,7 @@ _STATUS = {
     "not_found": 404,
     "memory_disabled": 409,
     "camera_unavailable": 409,
+    "voice_not_installed": 409,
     "invalid_request": 422,
     "invalid_setting": 422,
     "memory_busy": 503,

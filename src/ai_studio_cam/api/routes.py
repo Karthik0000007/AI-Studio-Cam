@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 import cv2
+import numpy as np
 from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import AwareDatetime
@@ -29,14 +30,17 @@ from ai_studio_cam.api.schemas import (
     Status,
     StatusMessage,
     StorageInfo,
+    VoiceAnswer,
     frame_message,
 )
 from ai_studio_cam.domain.errors import AiscError, InvalidRequest
 from ai_studio_cam.domain.types import ComponentState, Image, MemoryEvent
 from ai_studio_cam.runtime.studio import Studio
+from ai_studio_cam.voice.asr import MAX_SECONDS, SAMPLE_RATE, Language, Samples
 
 BOUNDARY = "frame"
 STREAM_QUALITY = 80
+MAX_RECORDING = MAX_SECONDS * SAMPLE_RATE * 2
 
 
 def get_studio(request: Request) -> Studio:
@@ -229,6 +233,36 @@ def delete_memory(memory_id: str, studio: StudioDep) -> None:
 def search(body: SearchRequest, studio: StudioDep) -> SearchAnswer:
     """A POST request, so that the text never appears in an address or a log."""
     return SearchAnswer.of(studio.search.query(body.text, body.limit))
+
+
+@router.post(
+    "/voice",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            },
+        }
+    },
+)
+async def ask_by_voice(request: Request, language: Language, studio: StudioDep) -> VoiceAnswer:
+    """Take a recording: one channel, 16,000 values per second, 16 bits, little-endian."""
+    recording = bytearray()
+    async for part in request.stream():
+        recording += part
+        if len(recording) > MAX_RECORDING:
+            raise InvalidRequest(f"body: more than {MAX_SECONDS} seconds")
+    if len(recording) % 2:
+        raise InvalidRequest("body: not made of 16-bit values")
+    samples = np.frombuffer(recording, "<i2").astype(np.float32) / np.float32(32768)
+    return await run_in_threadpool(_answer_voice, studio, samples, language)
+
+
+def _answer_voice(studio: Studio, samples: Samples, language: Language) -> VoiceAnswer:
+    transcript, action, response = studio.ask_by_voice(samples, language)
+    search = None if response is None else SearchAnswer.of(response)
+    return VoiceAnswer(transcript=transcript, action=action, search=search)
 
 
 @router.get("/settings")

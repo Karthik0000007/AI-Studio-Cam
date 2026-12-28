@@ -14,6 +14,7 @@ export type SearchResult = Schemas['SearchResultInfo']
 export type SettingsInfo = Schemas['SettingsInfo']
 export type Status = Schemas['Status']
 export type ComponentInfo = Schemas['ComponentInfo']
+export type VoiceAnswer = Schemas['VoiceAnswer']
 
 export class ApiError extends Error {
   constructor(readonly code: string) {
@@ -21,13 +22,17 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+type Body = object | Int16Array<ArrayBuffer>
+
+async function request<T>(method: string, path: string, body?: Body): Promise<T> {
+  const isBinary = body instanceof Int16Array
+  const type = isBinary ? 'application/octet-stream' : 'application/json'
   let response: Response
   try {
     response = await fetch(`/api/v1${path}`, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? null : JSON.stringify(body),
+      headers: body === undefined ? {} : { 'Content-Type': type },
+      body: body === undefined ? null : isBinary ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError('unreachable')
@@ -47,6 +52,8 @@ export const api = {
   deleteMemory: (id: string) => request<void>('DELETE', `/memories/${encodeURIComponent(id)}`),
   deleteAll: () => request<void>('DELETE', '/memories', { confirm: 'DELETE' }),
   search: (text: string) => request<SearchAnswer>('POST', '/search', { text }),
+  voice: (recording: Int16Array<ArrayBuffer>, language: Preferences['locale']) =>
+    request<VoiceAnswer>('POST', `/voice?language=${language}`, recording),
   settings: () => request<SettingsInfo>('GET', '/settings'),
   changeSettings: (change: PreferencesChange) =>
     request<SettingsInfo>('PATCH', '/settings', change),

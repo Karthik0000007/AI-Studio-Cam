@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `aisc search`, which answers questions in English and Japanese by object, time and meaning
 - `aisc serve`: a web interface in English and Japanese for the live view, memories and settings,
   and a local API that refuses requests from other websites
+- Optional voice questions in English and Japanese, recognised on this computer. Voice can pause
+  the camera but never delete anything
 - `scripts/bench.py` and `docs/BENCHMARKS.md`, which measure the running app against fixed targets
 - A measured comparison of search models, the accuracy of both detectors and their known weak spots
   in `docs/EVALUATION.md`
@@ -26,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - A partly damaged database no longer stops the app from starting. The file and the pictures are
   kept, and the app says what is wrong
+- An object in a picture that you saved yourself always counts as seen
+- Starting the app right after closing it no longer says that it is already running
 - Detection no longer slows down to a fifth of its speed while a memory is being encoded
 - Searching 10,000 memories takes less than half as long, because the database has more indexes
 - `AISC_PROVIDER=cuda` reports missing NVIDIA libraries instead of silently using the processor

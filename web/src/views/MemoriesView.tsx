@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { answerText } from '../answer'
 import { useApp } from '../app-context'
-import { api, type Memory, type SearchAnswer, type SearchResult } from '../client'
+import {
+  api,
+  type Memory,
+  type SearchAnswer,
+  type SearchResult,
+  type VoiceAnswer,
+} from '../client'
+import { DeleteAllDialog } from '../components/DeleteAllDialog'
 import { Dialog } from '../components/Dialog'
+import { VoiceButton } from '../components/VoiceButton'
 
 export function MemoriesView() {
   const { text, attempt } = useApp()
@@ -11,6 +19,8 @@ export function MemoriesView() {
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
   const [question, setQuestion] = useState('')
   const [open, setOpen] = useState<Memory | null>(null)
+  const [heard, setHeard] = useState<VoiceAnswer | null>(null)
+  const [askingToDelete, setAskingToDelete] = useState(false)
   const { t } = text
 
   const load = useCallback(
@@ -26,9 +36,18 @@ export function MemoriesView() {
 
   const search = (event: FormEvent) => {
     event.preventDefault()
-    if (question.trim()) void attempt(async () => setAnswer(await api.search(question)))
+    if (!question.trim()) return
+    setHeard(null)
+    void attempt(async () => setAnswer(await api.search(question)))
   }
+  const showVoiceAnswer = useCallback((spoken: VoiceAnswer) => {
+    setHeard(spoken)
+    setAnswer(spoken.search)
+    setQuestion(spoken.search ? spoken.transcript : '')
+    setAskingToDelete(spoken.action === 'confirm_delete_all')
+  }, [])
   const showAll = () => {
+    setHeard(null)
     setAnswer(null)
     setQuestion('')
     void load(null)
@@ -54,6 +73,8 @@ export function MemoriesView() {
         />
         <button className="primary">{t('memories.search')}</button>
       </form>
+      <VoiceButton onAnswer={showVoiceAnswer} />
+      {heard && <Heard answer={heard} />}
       {answer ? (
         <section>
           <p className="answer" role="status">
@@ -74,8 +95,33 @@ export function MemoriesView() {
         memories && <AllMemories memories={memories} onOpen={setOpen} />
       )}
       {!answer && cursor && <button onClick={() => void load(cursor)}>{t('memories.more')}</button>}
+      {askingToDelete && (
+        <DeleteAllDialog onClose={() => setAskingToDelete(false)} onDeleted={showAll} />
+      )}
       {open && <Details memory={open} onClose={() => setOpen(null)} onDeleted={forget} />}
     </>
+  )
+}
+
+/** What was understood comes first, so that a wrong answer can be explained. */
+function Heard({ answer }: { answer: VoiceAnswer }) {
+  const { t } = useApp().text
+  const { transcript, action } = answer
+  return (
+    <div className="heard" role="status">
+      {transcript && <p>{t('voice.heard', { text: transcript })}</p>}
+      {action === 'pause_camera' && <p>{t('voice.paused')}</p>}
+      {action === 'confirm_delete_all' && <p>{t('voice.cannot_delete')}</p>}
+      {action === 'unknown' && (
+        <>
+          <p>{transcript ? t('voice.unknown') : t('voice.nothing_heard')}</p>
+          <ul>
+            <li>{t('voice.example_question')}</li>
+            <li>{t('voice.example_pause')}</li>
+          </ul>
+        </>
+      )}
+    </div>
   )
 }
 

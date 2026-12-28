@@ -15,6 +15,7 @@ from ai_studio_cam.domain.types import (
 from ai_studio_cam.runtime.studio import SessionState, Studio
 from ai_studio_cam.search.parser import Intent
 from ai_studio_cam.search.service import AnswerCode, MatchType, SearchResponse
+from ai_studio_cam.voice.intents import VoiceAction
 
 
 class ErrorInfo(BaseModel):
@@ -188,6 +189,15 @@ class SearchAnswer(BaseModel):
                 for result in response.results
             ],
         )
+
+
+class VoiceAnswer(BaseModel):
+    transcript: str
+    """What was heard. Empty if nobody spoke."""
+    action: VoiceAction
+    """What the app should show. The camera is already paused, but nothing is ever deleted."""
+    search: SearchAnswer | None
+    """Only for the action "search"."""
 
 
 class Preferences(BaseModel):

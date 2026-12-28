@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useApp } from '../app-context'
-import { api, type PreferencesChange } from '../client'
+import type { PreferencesChange } from '../client'
+import { DeleteAllDialog } from '../components/DeleteAllDialog'
 import { Dialog } from '../components/Dialog'
 import { SavingSwitch } from '../components/SavingSwitch'
 import type { Locale } from '../i18n'
@@ -148,19 +149,12 @@ const zones = (current: string | null) => {
 }
 
 function YourData() {
-  const { text, settings, attempt, reloadSettings } = useApp()
+  const { text, settings, reloadSettings } = useApp()
   const [asking, setAsking] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const { storage } = settings
   const { t } = text
 
-  const deleteAll = async () => {
-    setAsking(false)
-    if (await attempt(api.deleteAll)) {
-      setDeleted(true)
-      await reloadSettings()
-    }
-  }
   return (
     <section>
       <h2>{t('settings.data')}</h2>
@@ -184,20 +178,13 @@ function YourData() {
         {deleted && t('settings.deleted')}
       </p>
       {asking && (
-        <Dialog
-          title={t('settings.delete_all_title')}
+        <DeleteAllDialog
           onClose={() => setAsking(false)}
-          actions={
-            <>
-              <button onClick={() => setAsking(false)}>{t('common.cancel')}</button>
-              <button className="danger" onClick={() => void deleteAll()}>
-                {t('settings.delete_all_confirm')}
-              </button>
-            </>
-          }
-        >
-          <p>{t('settings.delete_all_text')}</p>
-        </Dialog>
+          onDeleted={() => {
+            setDeleted(true)
+            void reloadSettings()
+          }}
+        />
       )}
     </section>
   )

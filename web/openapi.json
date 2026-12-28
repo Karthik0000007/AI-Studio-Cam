@@ -564,6 +564,71 @@
         }
       }
     },
+    "/api/v1/voice": {
+      "post": {
+        "summary": "Ask By Voice",
+        "description": "Take a recording: one channel, 16,000 values per second, 16 bits, little-endian.",
+        "operationId": "ask_by_voice_api_v1_voice_post",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "en",
+                "ja"
+              ],
+              "type": "string",
+              "title": "Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings": {
       "get": {
         "summary": "Get Settings",
@@ -1305,6 +1370,44 @@
           "bytes"
         ],
         "title": "StorageInfo"
+      },
+      "VoiceAction": {
+        "type": "string",
+        "enum": [
+          "search",
+          "pause_camera",
+          "confirm_delete_all",
+          "unknown"
+        ],
+        "title": "VoiceAction"
+      },
+      "VoiceAnswer": {
+        "properties": {
+          "transcript": {
+            "type": "string",
+            "title": "Transcript"
+          },
+          "action": {
+            "$ref": "#/components/schemas/VoiceAction"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "transcript",
+          "action",
+          "search"
+        ],
+        "title": "VoiceAnswer"
       },
       "FrameMessage": {
         "properties": {

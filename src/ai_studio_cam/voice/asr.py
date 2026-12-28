@@ -33,6 +33,7 @@ MODELS: Mapping[Language, tuple[str, ...]] = {
 
 _SHORTEST_S = 0.2
 _PART_S = 0.1
+_BEFORE_S, _AFTER_S = 0.3, 0.5
 _QUIET = 0.005
 """Speech in a quiet voice is about ten times as loud as this."""
 # Whisper describes other sounds, such as "(buzzing)" or "[BLANK_AUDIO]".
@@ -111,8 +112,14 @@ class Voice(Component):
         if status.state is not ComponentState.READY:
             raise VoiceNotInstalled(status.detail or "voice is not running")
         samples = samples[: MAX_SECONDS * SAMPLE_RATE]
-        if _is_silent(samples):
+        speech = _speech(samples)
+        # Without audio, the library would end the whole process. In silence, it invents words.
+        if not len(speech):
             return ""
+        if language == "ja":
+            # With silence after it, this model leaves out the end of a sentence.
+            # The English one adds silence itself, and mishears more if it is removed.
+            samples = speech
         with self._lock:
             if self._timer is not None:
                 self._timer.cancel()
@@ -146,10 +153,13 @@ class Voice(Component):
         self._timer = self._loaded = None
 
 
-def _is_silent(samples: Samples) -> bool:
-    """Also protects the library, which ends the whole process if it gets no audio."""
-    if len(samples) < _SHORTEST_S * SAMPLE_RATE:
-        return True
+def _speech(samples: Samples) -> Samples:
+    """Return the part in which someone speaks, with a short margin. It can be empty."""
     size = int(_PART_S * SAMPLE_RATE)
     parts = samples[: len(samples) // size * size].reshape(-1, size)
-    return float(np.sqrt((parts**2).mean(axis=1)).max()) < _QUIET
+    loud = np.flatnonzero(np.sqrt((parts**2).mean(axis=1)) >= _QUIET)
+    if len(samples) < _SHORTEST_S * SAMPLE_RATE or not len(loud):
+        return samples[:0]
+    start = int(loud[0]) * size - int(_BEFORE_S * SAMPLE_RATE)
+    end = (int(loud[-1]) + 1) * size + int(_AFTER_S * SAMPLE_RATE)
+    return samples[max(0, start) : end]

@@ -141,3 +141,35 @@ Measured on 12th Gen Intel(R) Core(TM) i5-12500H (12 cores, 16 threads), 8 GB RA
   looks several times a second. An object that is always small or half covered can stay
   unseen.
 - **Dim and backlit rooms** have not been measured.
+
+## Voice
+
+### Method
+
+[`scripts/eval_voice.py`](../scripts/eval_voice.py) plays recordings to the speech models and
+checks whether the app would do the same as for the typed sentence. The exact words do not
+matter: `きのう` instead of `昨日` is right, but another action, object or time is wrong.
+
+There are seven sentences per language: four kinds of question, "Pause the camera", "Delete
+everything" and one request that the app cannot answer. Each was spoken by three **synthetic
+voices**, with one second of silence before and two after it. Noise means white noise, three
+times per recording.
+
+### Results
+
+| Language | Model | No noise | Speech 20 dB louder than noise | Speech 10 dB louder |
+|---|---|---|---|---|
+| English | Whisper base.en, int8 | 21 of 21 | 62 of 63 | 57 of 63 |
+| Japanese | ReazonSpeech k2 v2, int8 | 21 of 21 | 63 of 63 | 63 of 63 |
+
+The details are in [voice.json](evaluation/voice.json).
+
+### What this shows
+
+- The whole chain works in both languages. It does not show how well people are understood.
+  Synthetic voices are clear, have no accent and do not hesitate, so expect worse results.
+- A mistake is usually harmless: "What do you see?" heard as "What do you say?" gets the answer
+  that the app cannot do this. No request was mistaken for a pause or a deletion.
+- With silence after the sentence, the Japanese model leaves out its end. The app removes that
+  silence. The English model gets worse if it is removed, so there it stays.
+- In silence, both models invent words, so the app does not ask them if nobody spoke.

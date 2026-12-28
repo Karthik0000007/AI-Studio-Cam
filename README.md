@@ -34,9 +34,9 @@ Japanese, on an ordinary laptop with no cloud service.
 - Settings come from `AISC_` environment variables, listed in
   [.env.example](.env.example). What you choose in the app is saved and wins over them.
 
-## What is planned
-
-- Optional push-to-talk voice search
+- With the optional voice extra, you can ask the same questions by voice in the app, or say
+  "Pause the camera". It listens only between two presses of a button, for at most 10 seconds, and
+  turns speech into text on your computer. Voice can never delete anything.
 
 ## Set up for development
 
@@ -73,6 +73,15 @@ Add `--memory` to save memories, then search them, also while the app is running
 ```shell
 uv run aisc search "Where is my cup?"
 uv run aisc search "コーヒーカップを探して"
+```
+
+To ask questions by voice, install the optional part and its models (about 315 MB), then start
+the app with the same option. Open **Memories** and press **Ask by voice**.
+
+```shell
+uv sync --extra voice
+uv run --extra voice aisc models fetch --voice
+uv run --extra voice aisc serve
 ```
 
 Windows 11 and Ubuntu are the supported systems.

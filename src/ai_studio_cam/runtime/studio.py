@@ -20,8 +20,9 @@ from ai_studio_cam.domain.types import ComponentState, ComponentStatus, FrameRes
 from ai_studio_cam.runtime.embedding import Embedder
 from ai_studio_cam.runtime.memory_worker import MemoryWorker, Retention
 from ai_studio_cam.runtime.pipeline import Pipeline
-from ai_studio_cam.search.service import SearchService
-from ai_studio_cam.voice.asr import Voice
+from ai_studio_cam.search.service import SearchResponse, SearchService
+from ai_studio_cam.voice.asr import Language, Samples, Voice
+from ai_studio_cam.voice.intents import VoiceAction, understand
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ class Studio:
             current_view=self.view,
         )
         self._settings = settings
+        self._now = now
         self._embedder = embedder
         self._pipeline = Pipeline(make_source(settings), detector, self._handle)
         self._session = SessionState.STOPPED
@@ -168,6 +170,16 @@ class Studio:
         if view is None:
             raise CameraUnavailable("the camera is not delivering images")
         return self.memory.snapshot(view)
+
+    def ask_by_voice(
+        self, samples: Samples, language: Language
+    ) -> tuple[str, VoiceAction, SearchResponse | None]:
+        """Return what was heard, what it means and, for a question, the answer."""
+        text = self.voice.transcribe(samples, language)
+        action = understand(text, self._now(), user_zone(self._settings))
+        if action is VoiceAction.PAUSE_CAMERA:
+            self.pause_session()
+        return text, action, self.search.query(text) if action is VoiceAction.SEARCH else None
 
     def _handle(self, result: FrameResult) -> None:
         # A result can still arrive after the user has paused.
