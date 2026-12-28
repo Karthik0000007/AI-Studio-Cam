@@ -169,6 +169,8 @@ class MemoryWorker(Component):
                 raise self._failure
             if not self._enabled or self._thread is None:
                 raise MemoryDisabled("saving memories is turned off")
+            # First, so that the sighting exists when the event is linked to it.
+            self._tracker.saved(result)
             if not self._queue_event(
                 lambda: _answer(answer, lambda: self._save(result, EventReason.MANUAL))
             ):

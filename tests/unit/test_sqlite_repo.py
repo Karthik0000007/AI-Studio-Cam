@@ -417,3 +417,19 @@ def test_no_table_is_read_completely(
     assert [plan for plan in plans if plan.startswith("SCAN") and "USING" not in plan] == []
     # Reading rows of this table is slow, because each holds a vector.
     assert [plan for plan in plans if "embeddings" in plan and "COVERING" not in plan] == []
+
+
+def test_opening_waits_for_an_app_that_is_just_closing(tmp_path: Path) -> None:
+    """Otherwise a quick restart says that the app is already running."""
+    store = SnapshotStore(tmp_path / "snapshots")
+    old, new = (EventRepository(tmp_path / "memory.db", store) for _ in range(2))
+    old.open()
+    old.reconcile()
+    closing = threading.Timer(0.3, old.close)
+    closing.start()
+
+    new.open()
+    new.reconcile()
+
+    closing.join()
+    new.close()

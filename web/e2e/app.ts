@@ -86,7 +86,8 @@ export const test = base.extend<Options & { address: string }>({
       rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
     }
   },
-  page: async ({ page }, use) => {
+  // Asking for the address keeps the app running until the problems have been checked.
+  page: async ({ page, address: _ }, use) => {
     // Also catches what the content security policy blocks.
     const problems: string[] = []
     page.on('pageerror', (error) => problems.push(error.message))

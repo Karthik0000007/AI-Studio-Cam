@@ -339,6 +339,28 @@ def test_open_sightings_are_written_at_the_end(
     assert sighting.last_seen == frame_result(number=30).frame.captured_at
 
 
+def test_object_in_a_picture_the_user_saved_counts_as_seen(
+    make: MakeWorker, repo: EventRepository
+) -> None:
+    worker = make()
+    first = frame_result(("cup",), 1)
+    worker.observe(first)  # One frame is not enough for the tracker to trust the detection.
+
+    event = worker.snapshot(first)
+
+    sighting = repo.last_sighting("cup")
+    assert sighting is not None
+    assert (sighting.last_seen, sighting.last_event_id) == (first.frame.captured_at, event.id)
+
+    show(worker, "cup", start=2, count=5)
+    worker.set_enabled(False)
+    worker.wait_until_saved()
+    sighting = repo.last_sighting("cup")
+    assert sighting is not None
+    assert sighting.first_seen == first.frame.captured_at
+    assert sighting.last_seen == frame_result(number=6).frame.captured_at
+
+
 def test_event_can_be_deleted(make: MakeWorker, repo: EventRepository) -> None:
     worker = make()
     event = worker.snapshot(frame_result())

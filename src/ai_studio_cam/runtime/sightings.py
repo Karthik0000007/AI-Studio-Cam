@@ -69,6 +69,16 @@ class SightingTracker:
         for name in gone:
             del self._open[name]
 
+    def saved(self, result: FrameResult) -> None:
+        """Count every object in a picture that the user saved as seen.
+
+        Otherwise the app could show this picture and still say it never saw the object.
+        """
+        time = result.frame.captured_at
+        names = {found.class_name for found in result.detections} - self._open.keys()
+        if names:
+            self._write([Sighting(name, time, time, None) for name in sorted(names)])
+
     def close(self) -> None:
         """Write and end every interval."""
         if self._open:

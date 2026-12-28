@@ -49,6 +49,9 @@ def kill_repeatedly(folder: Path) -> tuple[int, int]:
         assert process.stdout.readline().strip() == "ready"
         time.sleep(timing.uniform(0, 0.25))
         process.kill()
+        # In a virtual environment on Windows, this process only starts the one that writes.
+        # The output ends when both are gone.
+        process.stdout.read()
         process.wait()
         process.stdout.close()
 

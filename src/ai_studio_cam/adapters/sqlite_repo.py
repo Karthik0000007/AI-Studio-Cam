@@ -42,6 +42,8 @@ from ai_studio_cam.domain.types import (
 
 logger = logging.getLogger(__name__)
 
+type Values = Sequence[Any] | Mapping[str, Any]
+
 # One tuple of statements per schema version. Never change an entry after a release.
 MIGRATIONS = (
     (
@@ -80,6 +82,8 @@ MIGRATIONS = (
 
 # How long to wait for another program that uses the database, such as a backup.
 BUSY_TIMEOUT_S = 5.0
+# An app that was just closed or killed can hold its lock for a moment longer.
+CLOSING_TIMEOUT_S = 2.0
 
 # A sighting is written at most every 5 s, so it can lag behind an event by that much.
 SIGHTING_LAG = timedelta(seconds=15)
@@ -365,10 +369,15 @@ class EventRepository:
     ) -> Sighting | None:
         """Return the latest one, or the latest that overlaps the time range."""
         row = self._row(
-            "SELECT * FROM sightings WHERE class_name = ?1"
-            " AND (?2 IS NULL OR last_seen >= ?2) AND (?3 IS NULL OR first_seen < ?3)"
+            "SELECT * FROM sightings WHERE class_name = :name"
+            " AND (:start IS NULL OR last_seen >= :start)"
+            " AND (:end IS NULL OR first_seen < :end)"
             " ORDER BY last_seen DESC LIMIT 1",
-            (class_name, start and to_text(start), end and to_text(end)),
+            {
+                "name": class_name,
+                "start": start and to_text(start),
+                "end": end and to_text(end),
+            },
         )
         return None if row is None else _sighting(row)
 
@@ -390,9 +399,10 @@ class EventRepository:
         with self._transaction() as connection:
             connection.execute(
                 "INSERT INTO embeddings (event_id, encoder_id, status)"
-                " SELECT id, ?1, 'pending' FROM events WHERE id NOT IN"
-                " (SELECT event_id FROM embeddings WHERE encoder_id = ?1) ORDER BY captured_at",
-                (self._encoder_id,),
+                " SELECT id, :encoder, 'pending' FROM events WHERE id NOT IN"
+                " (SELECT event_id FROM embeddings WHERE encoder_id = :encoder)"
+                " ORDER BY captured_at",
+                {"encoder": self._encoder_id},
             )
 
     def ready_embeddings(self) -> tuple[list[int], Vector]:
@@ -437,9 +447,9 @@ class EventRepository:
     def embedding_failed(self, embedding_id: int, code: str, max_attempts: int) -> None:
         with self._transaction() as connection:
             connection.execute(
-                "UPDATE embeddings SET attempts = attempts + 1, error_code = ?1,"
-                " status = CASE WHEN attempts + 1 >= ?2 THEN 'failed' ELSE 'pending' END"
-                " WHERE id = ?3",
+                "UPDATE embeddings SET attempts = attempts + 1, error_code = ?,"
+                " status = CASE WHEN attempts + 1 >= ? THEN 'failed' ELSE 'pending' END"
+                " WHERE id = ?",
                 (code, max_attempts, embedding_id),
             )
 
@@ -471,7 +481,7 @@ class EventRepository:
         # A lock held by SQLite works on every system and ends with the process.
         lock = sqlite3.connect(
             self._path.with_suffix(".lock"),
-            timeout=0,
+            timeout=CLOSING_TIMEOUT_S,
             isolation_level=None,
             check_same_thread=False,
         )
@@ -559,11 +569,11 @@ class EventRepository:
         except AiscError as error:
             logger.warning("a snapshot file is still on disk until the next start: %s", error)
 
-    def _rows(self, sql: str, values: Sequence[Any] = ()) -> list[sqlite3.Row]:
+    def _rows(self, sql: str, values: Values = ()) -> list[sqlite3.Row]:
         with _storage_errors(self._path):
             return self._connection().execute(sql, values).fetchall()
 
-    def _row(self, sql: str, values: Sequence[Any] = ()) -> sqlite3.Row | None:
+    def _row(self, sql: str, values: Values = ()) -> sqlite3.Row | None:
         """Return the first one. The query should not find many."""
         rows = self._rows(sql, values)
         return rows[0] if rows else None
