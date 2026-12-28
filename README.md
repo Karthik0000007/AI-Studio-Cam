@@ -1,59 +1,50 @@
 # AI Studio Cam
 
-A local-first visual memory app, being rebuilt from the ground up as version 2.0.
+[日本語](docs/README.ja.md)
 
-The goal is an app that watches a camera, saves a snapshot when the scene meaningfully
-changes, and answers questions such as "when did I last see my phone?" in English and
-Japanese, on an ordinary laptop with no cloud service.
+An app that remembers what your camera saw. Ask "When did I last see my phone?" in English or
+Japanese and get the time and the picture. It runs on an ordinary laptop, without a graphics card,
+an account or a cloud service.
 
-> **Status: pre-alpha.** Detection, memories, search and the web interface work. See
-> [BENCHMARKS.md](docs/BENCHMARKS.md) for its speed. An hour with a real camera has not been
-> measured yet.
+![A tour of the app in 13 steps: start the camera, turn on saving, ask where the cup is, delete everything](docs/screenshots/demo-en.webp)
 
-![The live view with detected objects](docs/screenshots/live-en.png)
+*76 seconds, recorded from the real app. Two public photos play as the camera.*
 
-## What works today
+> **Status: release candidate.** Everything below works and is tested on Windows 11 and Ubuntu with
+> videos as the camera. Still to be checked: an hour with a real camera, voice with real speakers, and
+> NVIDIA graphics cards.
 
-- `aisc serve` opens the app in your browser, in English or Japanese. Only this computer can
-  reach it. You can watch the camera, turn saving on or off, search, open and delete memories,
-  and export everything. A sign at the top always shows whether the camera is on and saving.
-- `aisc run` detects objects in a camera or video with YOLOX on ONNX Runtime and prints one
-  JSON line per result. If the camera is unplugged, it keeps trying to reconnect.
-- `aisc run --memory` also saves a snapshot when an object appears or disappears, or when the
-  scene changes, and records when each kind of object was last in view. Saving is off
-  unless you turn it on.
-- `aisc search "..."` answers questions in English and Japanese, such as "Where is my phone?",
-  "昨日の机" or "What did you see 30 minutes ago?". It uses detected objects, times and a
-  model that compares pictures with words. [EVALUATION.md](docs/EVALUATION.md) shows how well
-  that works.
-- `aisc cameras` lists the cameras that deliver an image.
-- `aisc doctor` checks the data folder and the models, and suggests fixes.
-- `aisc models fetch` downloads the models and verifies their checksums. It is the only
-  command that uses the network.
-- `aisc models list` shows which models are installed.
-- Settings come from `AISC_` environment variables, listed in
-  [.env.example](.env.example). What you choose in the app is saved and wins over them.
+## What it does
 
-- With the optional voice extra, you can ask the same questions by voice in the app, or say
-  "Pause the camera". It listens only between two presses of a button, for at most 10 seconds, and
-  turns speech into text on your computer. Voice can never delete anything.
+- **Live view:** finds 80 kinds of everyday objects in the picture of the camera.
+- **Memories:** saves a picture when an object appears or disappears or the scene changes, and
+  remembers when each kind of object was last in view. Saving is off until you turn it on.
+- **Questions** in English and Japanese, about objects, times and what a picture looked like.
+- **Voice**, optional: ask the same questions by speaking. Speech is turned into text on your computer.
+- **Privacy:** pixelates faces before saving, deletes memories after 7 days, and lets you export or
+  delete everything. A sign always shows whether the camera is on and saving.
 
-## Set up for development
+| English | Japanese |
+|---|---|
+| `When did I last see my phone?` | `スマホを最後に見たのはいつ？` |
+| `Find the red cup` | `赤いカップを探して` |
+| `What happened yesterday?` | `昨日何があった？` |
+| `What did you see 30 minutes ago?` | `30分前に何を見た？` |
+| `What do you see?` | `今、何が見えますか。` |
 
-You need [uv](https://docs.astral.sh/uv/). It installs a suitable Python version if you
-do not have one. From a clone of this repository, run:
+![The live view with a cup, two spoons and a table marked](docs/screenshots/live-en.png)
+
+## Install
+
+You need Windows 11 or Ubuntu, a camera, about 1.5 GB of free space, [Git](https://git-scm.com/),
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and
+[Node.js](https://nodejs.org/) 22.12 or newer. uv installs Python by itself if necessary.
 
 ```shell
+git clone https://github.com/Karthik0000007/AI-Studio-Cam.git
+cd AI-Studio-Cam
 uv sync
 uv run aisc models fetch
-uv run aisc doctor
-uv run python scripts/check.py
-```
-
-The web interface also needs [Node.js](https://nodejs.org/) 22.12 or newer. Build it once, then
-start the app:
-
-```shell
 cd web
 npm ci
 npm run build
@@ -61,22 +52,23 @@ cd ..
 uv run aisc serve
 ```
 
-You can also work without the interface. Stop with Ctrl+C.
+`aisc models fetch` downloads about 500 MB and verifies it. The last command opens the app in your
+browser. From then on, only that command is needed. Stop the app with Ctrl+C.
+
+1. Press **Start camera**.
+2. Turn on **Save memories** and read what is saved.
+3. Put a cup or your phone in front of the camera for a few seconds, then take it away.
+4. Open **Memories** and ask where it is.
+
+If something does not work, this checks every part and suggests what to do:
 
 ```shell
-uv run aisc run --source camera:0
-uv run aisc run --source file:clip.mp4
+uv run aisc doctor --camera
 ```
 
-Add `--memory` to save memories, then search them, also while the app is running:
+### Voice
 
-```shell
-uv run aisc search "Where is my cup?"
-uv run aisc search "コーヒーカップを探して"
-```
-
-To ask questions by voice, install the optional part and its models (about 315 MB), then start
-the app with the same option. Open **Memories** and press **Ask by voice**.
+This adds about 310 MB of speech models. Then open **Memories** and press **Ask by voice**.
 
 ```shell
 uv sync --extra voice
@@ -84,45 +76,85 @@ uv run --extra voice aisc models fetch --voice
 uv run --extra voice aisc serve
 ```
 
-Windows 11 and Ubuntu are the supported systems.
+The app listens only between two presses of the button, for at most 10 seconds. Voice can turn the
+camera off, but it can never delete anything.
 
-`uv sync` installs the CPU version of ONNX Runtime. To use the NVIDIA GPU version instead:
+### Without the browser
 
 ```shell
-uv sync --no-group cpu --extra gpu
+uv run aisc cameras
+uv run aisc run --source camera:0 --memory
+uv run aisc search "Where is my cup?"
 ```
 
-This also needs NVIDIA's CUDA and cuDNN libraries, which this project does not install for you.
-[BENCHMARKS.md](docs/BENCHMARKS.md#graphics-card) has the commands. With `AISC_PROVIDER=cuda`, the
-app reports an error instead of silently using the processor.
+`aisc run` prints one JSON line per result. A video works as the source too, for example
+`--source file:clip.mp4`.
 
-The two versions cannot be installed together, so pass the same options to `uv run`.
+### Settings
+
+Privacy, language and time zone are in the app. Everything else, such as the camera, the faster
+detector or the data folder, is set with environment variables, which are listed in
+[.env.example](.env.example).
+
+For NVIDIA graphics cards, see [BENCHMARKS.md](docs/BENCHMARKS.md#graphics-card).
+
+## How fast and how good it is
+
+Measured on a laptop with an Intel Core i5-12500H and 8 GB of memory, without a graphics card. A video
+was playing as the camera, for one minute, with 10,000 saved memories.
+
+| Detector | Pictures per second | Camera to screen, p95 | Search, p95 | Memory, peak | Right / found |
+|---|---|---|---|---|---|
+| `yolox_s` | 12 | 134 ms | 149 ms | 861 MB | 75% / 56% |
+| `yolox_tiny` | 30 | 61 ms | 132 ms | 975 MB | 76% / 45% |
+
+*p95: 95% of the measurements were faster. Right: the share of detections that are correct. Found:
+the share of objects that were detected. Both on 500 public photos.*
+
+When searching by description among 500 public photos, the right one was in the first five for 95%
+of the English and 60% of the Japanese sentences. The methods and all numbers are in
+[BENCHMARKS.md](docs/BENCHMARKS.md) and [EVALUATION.md](docs/EVALUATION.md).
+
+## Limits
+
+- **It misses things**, above all small or half-covered objects. "Not seen" does not mean "was not
+  there".
+- **It knows kinds of objects**, not whose they are. A notebook or a pen can only be found by
+  description.
+- **Japanese descriptions** work less well than English ones. Questions about known objects are not
+  affected.
+- **Some faces are not pixelated**, above all small, turned or covered ones.
+- **Nothing is encrypted, and there is no password.** Turn on the disk encryption of your system. Do not
+  run the app on a computer that you share with people you do not trust.
+- **It is not for watching people**, for security or for safety.
 
 ## Your data
 
-- Memories stay on your computer, in the standard data folder for your user account.
-  `aisc doctor` checks that folder, and `AISC_DATA_DIR` changes it.
-- Faces are pixelated before a snapshot is saved. This is not perfect: small, turned or
-  covered faces can be missed.
-- If the face model is missing, images in which a person was detected are not saved.
-- Memories are deleted after 7 days, or earlier when they use more than 2 GB. Both limits
-  can be changed.
-- Snapshots are not encrypted. Use disk encryption if others can access your computer.
-- To delete everything now, use **Delete everything** in Settings. Without the app, delete the
-  `snapshots` folder and the `memory.db` files in the data folder.
-- Other websites cannot read your memories: the server accepts requests only from its own
-  address on this computer. Other programs on this computer are not kept out.
+Everything stays on your computer. Only `aisc models fetch` uses the network, and other websites
+cannot reach the app. Details:
 
-## Version 0.1
+- [Privacy design](docs/PRIVACY_DESIGN.md): what is saved, where, for how long, and the law in Japan
+- [Threat model](docs/THREAT_MODEL.md): who could get at your memories, and what stops them
+- [AI system card](docs/AI_SYSTEM_CARD.md): the models, their quality and their failures
 
-The original application was replaced, not repaired. Its code remains in the Git history.
-[ADR 0001](docs/ADR/0001-rebuild-scope.md) explains the scope of the rebuild.
+To remove the app, use **Delete everything** in Settings, then delete the data folder shown there and
+this folder.
+
+## How it works
+
+One Python process reads the camera, finds objects with YOLOX and stores memories in SQLite. SigLIP2
+compares pictures with words. The web interface is made with React. [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+explains the parts and links to the reasons behind the main decisions.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the tests and change the code.
 
 ## Credits
 
-Version 0.1 includes work by Hemanth Damineni, whose copyright notice is kept in the
-licence. The 2.0 rebuild is by Sairam Karthik Malladi.
+- Version 0.1 includes work by Hemanth Damineni, whose copyright notice is kept in the licence.
+- Version 2.0 is a new implementation by Sairam Karthik Malladi.
+- The models are by Megvii (YOLOX), Shiqi Yu and others (YuNet), Google (SigLIP2), OpenAI (Whisper) and
+  Reazon Human Interaction Lab (ReazonSpeech).
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The libraries and models have their own licences, which are listed in
+[THIRD_PARTY.md](docs/THIRD_PARTY.md).

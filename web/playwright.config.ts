@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: 'e2e',
+  // Only a recording, not a test.
+  testIgnore: process.env.DEMO ? [] : ['demo.spec.ts'],
   // Every test loads the models, so running several at once needs too much memory.
   workers: 1,
   fullyParallel: true,

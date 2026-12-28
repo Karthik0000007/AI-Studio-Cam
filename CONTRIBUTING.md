@@ -1,7 +1,7 @@
 # Contributing
 
-The project is in the middle of a rebuild, so please open an issue before starting work
-on a feature.
+Please open an issue before starting work on a feature. [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+explains how the parts fit together.
 
 ## Set up
 
@@ -32,6 +32,17 @@ models (`uv run aisc models fetch`). For quick changes, run `uv run aisc serve -
 
 If you change the API, update the types with `uv run python scripts/openapi.py` and then
 `npm run types` in `web/`.
+
+The pictures and demos of the README are taken from the running app. To renew them, run this in `web/`
+in Git Bash or on Ubuntu, and look at the result before you commit it:
+
+```shell
+SCREENSHOTS=../docs/screenshots npm run e2e
+DEMO=../.aisc-data/demo npx playwright test demo.spec.ts
+cd ..
+uv run python web/e2e/make_demo.py .aisc-data/demo/en docs/screenshots/demo-en.webp
+uv run python web/e2e/make_demo.py .aisc-data/demo/ja docs/screenshots/demo-ja.webp
+```
 
 ## Making a change
 
