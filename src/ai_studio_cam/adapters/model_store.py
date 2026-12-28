@@ -23,6 +23,8 @@ class ModelSpec:
     sha256: str
     license: str
     suffix: str = ".onnx"
+    extra: str | None = None
+    """The optional part of the app that needs this model."""
 
 
 def load_manifest() -> dict[str, ModelSpec]:

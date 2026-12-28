@@ -129,8 +129,21 @@ def test_manifest_lists_the_planned_models() -> None:
         "siglip2_vision",
         "siglip2_text",
         "siglip2_tokenizer",
+        "whisper_encoder",
+        "whisper_decoder",
+        "whisper_tokens",
+        "reazon_encoder",
+        "reazon_decoder",
+        "reazon_joiner",
+        "reazon_tokens",
     }
     for spec in manifest.values():
         assert spec.url.startswith("https://")
         assert len(spec.sha256) == 64
         assert spec.license in {"Apache-2.0", "MIT"}
+
+
+def test_speech_models_are_only_downloaded_on_request() -> None:
+    optional = {name for name, spec in load_manifest().items() if spec.extra}
+
+    assert optional == {name for name in load_manifest() if name.startswith(("whisper", "reazon"))}

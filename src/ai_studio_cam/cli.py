@@ -67,7 +67,8 @@ def _parser() -> argparse.ArgumentParser:
     listing = actions.add_parser("list", help="show which models are installed")
     listing.set_defaults(run=_models_list)
     fetch = actions.add_parser("fetch", help="download models and verify their checksums")
-    fetch.add_argument("ids", nargs="*", metavar="ID", help="default: every model")
+    fetch.add_argument("ids", nargs="*", metavar="ID", help="default: all but optional ones")
+    fetch.add_argument("--voice", action="store_true", help="also fetch the speech models")
     fetch.set_defaults(run=_models_fetch)
     return parser
 
@@ -255,7 +256,8 @@ def _models_fetch(options: argparse.Namespace) -> int:
     from ai_studio_cam.adapters.model_store import ModelStore, load_manifest
 
     store = ModelStore(Paths.from_data_dir(load_settings().data_dir).models, load_manifest())
-    specs = [store.spec(model_id) for model_id in options.ids] or store.specs
-    for spec in specs:
+    ids = {store.spec(model_id).id for model_id in options.ids}
+    groups = ({"voice"} if options.voice else set()) | (set() if ids else {None})
+    for spec in [spec for spec in store.specs if spec.id in ids or spec.extra in groups]:
         print(f"{spec.id}: {store.fetch(spec.id)}")
     return 0

@@ -77,3 +77,7 @@ class RequestRefused(AiscError):
 
 class PortInUse(AiscError):
     code = "port_in_use"
+
+
+class VoiceNotInstalled(AiscError):
+    code = "voice_not_installed"

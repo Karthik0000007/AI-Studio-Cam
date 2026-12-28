@@ -24,6 +24,7 @@ from ai_studio_cam.adapters.model_store import ModelStore, load_manifest
 from ai_studio_cam.adapters.siglip2 import Siglip2Encoder
 from ai_studio_cam.adapters.yolox import INPUT_SIZES, YoloxDetector
 from ai_studio_cam.domain.errors import CameraDisconnected
+from ai_studio_cam.voice.asr import Voice
 
 
 class BusyCapture:
@@ -245,3 +246,17 @@ def test_killed_while_saving(tmp_path: Path) -> None:
         assert all(client.get(item["image_url"]).status_code == 200 for item in page["items"])
         files = [path for path in (tmp_path / "snapshots").rglob("*") if path.is_file()]
         assert len(files) == kit.repo.count()
+
+
+def test_voice_not_installed(tmp_path: Path) -> None:
+    """Voice is optional, so its absence must change nothing else (A2)."""
+    save_one(tmp_path)
+    voice = Voice(Path, is_installed=lambda: False)
+
+    with Kit(tmp_path, voice=voice).client() as client:
+        start(client)
+
+        assert component(client, "voice") == ("disabled", "voice_not_installed")
+        assert client.get("/readyz").status_code == 200
+        assert client.post("/api/v1/snapshots").status_code == 201
+        assert search(client, "Where is my cup?")[0] == "last_seen"

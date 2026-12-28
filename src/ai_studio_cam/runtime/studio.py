@@ -21,6 +21,7 @@ from ai_studio_cam.runtime.embedding import Embedder
 from ai_studio_cam.runtime.memory_worker import MemoryWorker, Retention
 from ai_studio_cam.runtime.pipeline import Pipeline
 from ai_studio_cam.search.service import SearchService
+from ai_studio_cam.voice.asr import Voice
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,7 @@ class Studio:
         memory: MemoryWorker,
         embedder: Embedder,
         index: VectorIndex,
+        voice: Voice,
         make_source: Callable[[Settings], FrameSource],
         detector: Detector,
         weak_below: float,
@@ -84,6 +86,7 @@ class Studio:
         self.repository = repository
         self.store = store
         self.memory = memory
+        self.voice = voice
         self.search = SearchService(
             repository,
             index,
@@ -106,6 +109,7 @@ class Studio:
 
     def start(self) -> None:
         """Open the memories. The camera stays off until ``start_session``."""
+        self.voice.start()
         try:
             self.repository.open()
             # Before the worker starts, because it deletes what the preferences call old.
@@ -118,6 +122,7 @@ class Studio:
 
     def stop(self) -> None:
         self.stop_session()
+        self.voice.stop()
         self.memory.stop()
         self.repository.close()
 
@@ -188,7 +193,12 @@ class Studio:
         )
 
     def statuses(self) -> tuple[ComponentStatus, ...]:
-        return (*self._pipeline.statuses(), self.memory.status(), self._embedder.status())
+        return (
+            *self._pipeline.statuses(),
+            self.memory.status(),
+            self._embedder.status(),
+            self.voice.status(),
+        )
 
     def add_listener(self, listener: Callable[[], None]) -> None:
         """Call it after every result and change. It must return at once."""

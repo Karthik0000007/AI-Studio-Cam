@@ -103,7 +103,7 @@ filterwarnings = ["error"]
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
-module = ["faiss.*", "onnxruntime.*", "sentencepiece.*"]
+module = ["faiss.*", "onnxruntime.*", "sentencepiece.*", "sherpa_onnx.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

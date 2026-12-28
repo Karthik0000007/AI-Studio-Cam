@@ -10,6 +10,7 @@ from ai_studio_cam.config import Paths, Settings
 from ai_studio_cam.domain.errors import StorageUnavailable
 from ai_studio_cam.domain.types import ComponentState, ComponentStatus
 from ai_studio_cam.runtime.component import Component, ComponentRegistry
+from ai_studio_cam.voice.asr import Voice
 
 FIXES = {
     "not_checked": "Run: aisc doctor --camera",
@@ -65,6 +66,7 @@ def diagnose(settings: Settings, *, camera: bool = False) -> tuple[ComponentStat
         registry.register(ModelCheck(store, "yunet"))
     for name in ("siglip2_vision", "siglip2_text", "siglip2_tokenizer"):
         registry.register(ModelCheck(store, name))
+    registry.register(Voice(store.path))
     if camera:
         registry.register(CameraCheck(settings))
     registry.start_all()

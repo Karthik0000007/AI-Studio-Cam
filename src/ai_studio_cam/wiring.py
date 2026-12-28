@@ -14,6 +14,7 @@ from ai_studio_cam.domain.events import EventSelector
 from ai_studio_cam.runtime.embedding import Embedder
 from ai_studio_cam.runtime.memory_worker import MemoryWorker
 from ai_studio_cam.runtime.studio import Studio, retention_of
+from ai_studio_cam.voice.asr import Voice
 
 # Provisional: measured on public photos, see docs/EVALUATION.md. It fits SigLIP2 only.
 WEAK_BELOW = 0.065
@@ -60,6 +61,10 @@ def make_memory(
     )
 
 
+def make_voice(models: ModelStore) -> Voice:
+    return Voice(models.path)
+
+
 def make_studio(settings: Settings) -> Studio:
     paths = Paths.from_data_dir(settings.data_dir)
     models = model_store(paths)
@@ -71,6 +76,7 @@ def make_studio(settings: Settings) -> Studio:
         memory=make_memory(settings, repository, embedder, models),
         embedder=embedder,
         index=index,
+        voice=make_voice(models),
         make_source=lambda chosen: make_source(chosen.source, chosen.width, chosen.height),
         detector=make_detector(settings, models),
         weak_below=WEAK_BELOW,

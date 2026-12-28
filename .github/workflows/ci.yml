@@ -38,8 +38,8 @@ jobs:
           path: ${{ github.workspace }}/.aisc-data/models
           key: models-${{ hashFiles('models/manifest.toml') }}
           enableCrossOsArchive: true
-      - run: uv run --locked aisc models fetch
-      - run: uv run --locked pytest -m model
+      - run: uv run --locked --extra voice aisc models fetch --voice
+      - run: uv run --locked --extra voice pytest -m model
 
   web:
     name: Web
@@ -73,7 +73,8 @@ jobs:
           path: ${{ github.workspace }}/.aisc-data/models
           key: models-${{ hashFiles('models/manifest.toml') }}
           enableCrossOsArchive: true
-      - run: uv run --locked aisc models fetch
+      # Every model, because the jobs share one cache.
+      - run: uv run --locked aisc models fetch --voice
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
 

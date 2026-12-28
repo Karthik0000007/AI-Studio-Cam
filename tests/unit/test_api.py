@@ -83,6 +83,7 @@ def test_session_is_controlled_and_reported(client: TestClient) -> None:
         "detector",
         "memory",
         "encoder",
+        "voice",
     ]
 
     assert client.post("/api/v1/session/start").json()["session"] == "running"

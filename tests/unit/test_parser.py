@@ -169,3 +169,20 @@ def test_every_alias_belongs_to_a_class_the_detector_knows() -> None:
     assert {alias.class_name for alias in aliases if alias.class_name} <= set(COCO_CLASSES)
     texts = [alias.text for alias in aliases]
     assert len(texts) == len(set(texts))
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [
+        ("なにがみえますか", Intent.CURRENT_VIEW),
+        ("今何がみえますか", Intent.CURRENT_VIEW),
+        ("いまなにが見える", Intent.CURRENT_VIEW),
+        ("なにがうつっていますか", Intent.CURRENT_VIEW),
+        ("きのうなにがありましたか", Intent.RECAP),
+        ("さっきなにをみましたか", Intent.RECAP),
+        ("さいごにみたのはいつ", Intent.LAST_SEEN),
+    ],
+)
+def test_words_in_kana_mean_the_same(text: str, intent: Intent) -> None:
+    """Speech recognition often writes in kana what people write in kanji."""
+    assert parse(text, NOW, TOKYO).intent is intent

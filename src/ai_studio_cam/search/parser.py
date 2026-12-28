@@ -204,15 +204,16 @@ def _take_time(text: str, now: datetime, tz: tzinfo) -> tuple[TimeRange | None, 
 _LAST_SEEN = re.compile(
     r"\blast (?:see|saw|seen)\b"
     r"|\bwhere(?:'s| is| are| was| were| did)\b"
-    r"|最後に見|どこ|いつ見"
+    r"|(?:最後|さいご)に[見み]|どこ|いつ[見み]"
 )
 _RECAP = re.compile(
     r"\bwhat (?:did (?:you|i|we) see|happened|was there)\b"
-    r"|何を見(?:まし)?た|何が(?:見えまし|見え|ありまし|あっ|起きまし|起き)た"
+    r"|(?:何|なに)を[見み](?:まし)?た"
+    r"|(?:何|なに)が(?:[見み]えまし|[見み]え|ありまし|あっ|[起お]きまし|[起お]き)た"
 )
 _CURRENT_VIEW = re.compile(
     r"\bwhat (?:do|can) you see\b|\bwhat(?:'s| is) (?:in view|there|visible)\b"
-    r"|何が見え|何が写って|何が映って"
+    r"|(?:何|なに)が(?:[見み]え|写って|映って|うつって)"
 )
 
 _EN_REQUEST = re.compile(

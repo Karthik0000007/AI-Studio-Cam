@@ -18,6 +18,7 @@ from ai_studio_cam.domain.types import ComponentState
 from ai_studio_cam.runtime.embedding import Embedder
 from ai_studio_cam.runtime.memory_worker import MemoryWorker
 from ai_studio_cam.runtime.studio import Studio
+from ai_studio_cam.voice.asr import Voice
 
 PORT = 8765
 ORIGIN = f"http://127.0.0.1:{PORT}"
@@ -34,6 +35,7 @@ class Kit:
         source: FrameSource | None = None,
         detector: Detector | None = None,
         encoder: EmbeddingEncoder | None = None,
+        voice: Voice | None = None,
     ) -> None:
         self.fake_source = FakeSource(interval_s=0.005)
         self.source = source or self.fake_source
@@ -55,6 +57,7 @@ class Kit:
             memory=self.memory,
             embedder=self.embedder,
             index=self.index,
+            voice=voice or Voice(Path, is_installed=lambda: False),
             make_source=lambda settings: self.source,
             detector=self.detector,
             weak_below=0.5,

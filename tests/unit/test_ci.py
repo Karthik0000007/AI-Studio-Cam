@@ -49,8 +49,9 @@ def test_check_job_runs_the_locked_check_on_both_systems() -> None:
     assert 'python-version: "3.12"' in lines
     assert "- run: uv sync --locked" in lines
     assert "- run: uv run --locked python scripts/check.py" in lines
-    assert "- run: uv run --locked aisc models fetch" in lines
-    assert "- run: uv run --locked pytest -m model" in lines
+    # Voice is only installed after the check, which must pass without it.
+    assert "- run: uv run --locked --extra voice aisc models fetch --voice" in lines
+    assert "- run: uv run --locked --extra voice pytest -m model" in lines
     assert "key: models-${{ hashFiles('models/manifest.toml') }}" in lines
     assert not [line for line in lines if line.startswith(("if:", "- if:"))]
 
@@ -63,7 +64,8 @@ def test_web_job_checks_the_types_and_runs_every_test() -> None:
         "- run: npm run build",
         "- run: npm test",
         "- run: uv sync --locked",
-        "- run: uv run --locked aisc models fetch",
+        # Both jobs share one cache, so both need every model.
+        "- run: uv run --locked aisc models fetch --voice",
         "- run: npx playwright install --with-deps chromium",
         "- run: npm run e2e",
     ]

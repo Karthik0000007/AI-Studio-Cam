@@ -41,7 +41,7 @@ def test_everything_the_app_can_say_is_translated(language: str) -> None:
         *(f"match.{kind}" for kind in MatchType),
         *(f"reason.{reason}" for reason in EventReason),
         *(f"state.{state}" for state in ComponentState),
-        *(f"component.{name}" for name in ("camera", "detector", "memory", "encoder")),
+        *(f"component.{name}" for name in ("camera", "detector", "memory", "encoder", "voice")),
     }
 
     assert needed - set(messages) == set()

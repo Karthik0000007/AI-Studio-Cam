@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from ai_studio_cam.adapters import camera
+from ai_studio_cam.adapters.model_store import ModelStore
 from ai_studio_cam.cli import main
 from ai_studio_cam.domain.errors import CameraUnavailable
 from ai_studio_cam.domain.types import SourceInfo
@@ -25,7 +26,36 @@ def test_models_list_shows_what_is_missing(capsys: pytest.CaptureFixture[str]) -
         ["siglip2_vision", "missing", "Apache-2.0"],
         ["siglip2_text", "missing", "Apache-2.0"],
         ["siglip2_tokenizer", "missing", "Apache-2.0"],
+        ["whisper_encoder", "missing", "MIT"],
+        ["whisper_decoder", "missing", "MIT"],
+        ["whisper_tokens", "missing", "MIT"],
+        ["reazon_encoder", "missing", "Apache-2.0"],
+        ["reazon_decoder", "missing", "Apache-2.0"],
+        ["reazon_joiner", "missing", "Apache-2.0"],
+        ["reazon_tokens", "missing", "Apache-2.0"],
     ]
+
+
+@pytest.mark.parametrize(("arguments", "speech"), [([], False), (["--voice"], True)])
+def test_speech_models_are_only_fetched_on_request(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arguments: list[str],
+    speech: bool,
+) -> None:
+    fetched = []
+
+    def fetch(self: ModelStore, model_id: str) -> Path:
+        fetched.append(model_id)
+        return Path(model_id)
+
+    monkeypatch.setattr(ModelStore, "fetch", fetch)
+
+    assert main(["models", "fetch", *arguments]) == 0
+
+    assert "yolox_s" in fetched
+    assert ("whisper_encoder" in fetched) is speech
+    assert ("reazon_encoder" in fetched) is speech
 
 
 def test_fetching_an_unknown_model_fails_before_any_download(
@@ -59,6 +89,7 @@ def test_doctor_reports_each_component_with_a_fix(
     assert "aisc models fetch yolox_s" in output
     assert "failed" in lines["yunet"]
     assert "failed" in lines["siglip2_text"]
+    assert "disabled" in lines["voice"]
     assert "yolox_tiny" not in lines
     assert [path for path in data_dir.rglob("*") if path.is_file()] == []
 
