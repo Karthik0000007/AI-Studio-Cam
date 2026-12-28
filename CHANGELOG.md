@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `docs/EVALUATION.md`
 
 ### Fixed
+- ONNX Runtime no longer sends usage events to Microsoft, which its official builds do by default.
+  On Ubuntu it contacted a server a few seconds after a model was opened
 - A partly damaged database no longer stops the app from starting. The file and the pictures are
   kept, and the app says what is wrong
 - An object in a picture that you saved yourself always counts as seen

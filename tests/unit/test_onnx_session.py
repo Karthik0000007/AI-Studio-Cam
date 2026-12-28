@@ -1,8 +1,12 @@
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from ai_studio_cam.adapters.onnx_session import open_session
 from ai_studio_cam.adapters.siglip2 import Siglip2Encoder
 from ai_studio_cam.adapters.yolox import CPU, CUDA, YoloxDetector
 from ai_studio_cam.domain.errors import ProviderUnavailable
@@ -73,3 +77,26 @@ def test_nvidia_libraries_are_loaded_only_for_the_graphics_card(
     assert loaded == []
     YoloxDetector(broken_cuda, 640, 0.35, 0.45, "auto").load()
     assert loaded == [True]
+
+
+def test_onnx_runtime_must_not_report_to_microsoft() -> None:
+    """Its official builds send usage events unless this is set before they are loaded."""
+    env = {name: value for name, value in os.environ.items() if name != "ORT_DISABLE_TELEMETRY"}
+    code = "import ai_studio_cam, os; print(os.environ.get('ORT_DISABLE_TELEMETRY'))"
+
+    result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+
+    assert result.stdout.strip() == "1", result.stderr
+
+
+def test_telemetry_events_are_disabled_before_a_model_is_opened(
+    opened: list[Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sessions_opened_before: list[int] = []
+    monkeypatch.setattr(
+        "onnxruntime.disable_telemetry_events", lambda: sessions_opened_before.append(len(opened))
+    )
+
+    open_session(tmp_path / "model.onnx", [CPU])
+
+    assert sessions_opened_before == [0]
